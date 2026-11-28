@@ -1,7 +1,7 @@
 /**
  * advisory.js
  * Kiểm tra hợp lệ đổi ca 2 chiều, gán ca thủ công và hệ thống gợi ý ứng viên thay thế
- * thông minh bằng tiếng Việt khi có việc đột xuất.
+ * thông minh bằng tiếng Việt khi có việc đột xuất (đồng bộ với giờ ca tùy chỉnh).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -21,7 +21,7 @@
 })(typeof self !== 'undefined' ? self : this, function (Constants, State, Scheduler) {
   'use strict';
 
-  function getMemberShiftsExcluding(entries, memberId, excludeKeys) {
+  function getMemberShiftsExcluding(state, entries, memberId, excludeKeys) {
     var excluded = {};
     if (Array.isArray(excludeKeys)) {
       for (var i = 0; i < excludeKeys.length; i++) excluded[excludeKeys[i]] = true;
@@ -33,7 +33,7 @@
       if (excluded[key]) continue;
       var ent = entries[key];
       if (!ent || ent.memberId !== memberId) continue;
-      var slot = Scheduler.getSlotById(ent.slotId);
+      var slot = Scheduler.getSlotById(ent.slotId, state);
       if (slot) list.push({ day: ent.day, slot: slot });
     }
     return list;
@@ -46,9 +46,6 @@
     return null;
   }
 
-  /**
-   * Kiểm tra phân công 1 quân nhân vào ô (day, slotId).
-   */
   function validateManualAssignment(params) {
     var state = params.state;
     var year = params.year;
@@ -58,14 +55,14 @@
     var slotId = params.slotId;
     var memberId = params.memberId;
 
-    var slot = Scheduler.getSlotById(slotId);
+    var slot = Scheduler.getSlotById(slotId, state);
     var member = findMember(state.personnel || [], memberId);
     var minRestHours = state.settings && typeof state.settings.minRestHours === 'number'
       ? state.settings.minRestHours
       : 4;
 
     var targetKey = State.entryKey(day, slotId);
-    var memberSlots = getMemberShiftsExcluding(entries, memberId, [targetKey]);
+    var memberSlots = getMemberShiftsExcluding(state, entries, memberId, [targetKey]);
 
     var check = Scheduler.checkHardConstraints({
       member: member,
@@ -88,10 +85,6 @@
     };
   }
 
-  /**
-   * Kiểm tra đổi ca 2 chiều giữa cellA { day, slotId } và cellB { day, slotId }.
-   * Tính toán mức thay đổi chênh lệch công bằng trước/sau khi đổi cho cả 2 người.
-   */
   function validateSwap(params) {
     var state = params.state;
     var year = params.year;
@@ -125,16 +118,15 @@
 
     var memberA = findMember(state.personnel || [], entA.memberId);
     var memberB = findMember(state.personnel || [], entB.memberId);
-    var slotA = Scheduler.getSlotById(cellA.slotId);
-    var slotB = Scheduler.getSlotById(cellB.slotId);
+    var slotA = Scheduler.getSlotById(cellA.slotId, state);
+    var slotB = Scheduler.getSlotById(cellB.slotId, state);
     var minRestHours = state.settings && typeof state.settings.minRestHours === 'number'
       ? state.settings.minRestHours
       : 4;
 
-    var shiftsA = getMemberShiftsExcluding(entries, memberA.id, [keyA, keyB]);
-    var shiftsB = getMemberShiftsExcluding(entries, memberB.id, [keyA, keyB]);
+    var shiftsA = getMemberShiftsExcluding(state, entries, memberA.id, [keyA, keyB]);
+    var shiftsB = getMemberShiftsExcluding(state, entries, memberB.id, [keyA, keyB]);
 
-    // A chuyển sang giữ ca B; B chuyển sang giữ ca A
     var checkAonB = Scheduler.checkHardConstraints({
       member: memberA,
       day: cellB.day,
@@ -147,7 +139,7 @@
     });
     var checkBonA = Scheduler.checkHardConstraints({
       member: memberB,
-      day: cell1Day(cellA),
+      day: cellA.day,
       slot: slotA,
       year: year,
       month: month,
@@ -186,7 +178,6 @@
       });
     }
 
-    // So sánh chỉ số công bằng trước & sau
     var beforeStats = Scheduler.computeFairnessStats({ state: state, year: year, month: month, entriesOverride: entries });
     var simEntries = State.cloneDeep(entries);
     simEntries[keyA] = Object.assign({}, entA, { memberId: memberB.id });
@@ -213,15 +204,6 @@
     };
   }
 
-  function cell1Day(cell) {
-    return cell.day;
-  }
-
-  /**
-   * Xếp hạng toàn bộ quân nhân làm ứng viên thay thế khi có điều chỉnh / việc đột xuất.
-   * Kết hợp: thiếu hụt định mức đã trừ phép/công tác/thời gian gác, thiếu hụt cùng khung giờ & ca đêm,
-   * khoảng nghỉ dài nhất và 0 vi phạm ràng buộc cứng.
-   */
   function getCandidateRecommendations(params) {
     var state = params.state;
     var year = params.year;
@@ -231,7 +213,7 @@
     var slotId = params.slotId;
     var excludeMemberId = params.excludeMemberId || null;
 
-    var slot = Scheduler.getSlotById(slotId);
+    var slot = Scheduler.getSlotById(slotId, state);
     var stats = Scheduler.computeFairnessStats({
       state: state,
       year: year,
@@ -250,7 +232,7 @@
     for (var i = 0; i < state.personnel.length; i++) {
       var member = state.personnel[i];
       var mStat = stats.memberMap[member.id];
-      var memberSlots = getMemberShiftsExcluding(entries, member.id, [targetKey]);
+      var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey]);
       var check = Scheduler.checkHardConstraints({
         member: member,
         day: day,
@@ -289,7 +271,6 @@
         continue;
       }
 
-      // Chấm điểm ưu tiên ứng viên hợp lệ
       var shiftDeficit = mStat.targetShifts - mStat.actualShifts;
       var hoursDeficit = mStat.targetHours - mStat.actualHours;
       var slotDeficit = (mStat.targetBySlot[slotId] || 0) - mStat.bySlot[slotId].count;
@@ -319,7 +300,6 @@
         - softPenalty;
       var priorityScore = Math.round(rawScore * 10) / 10;
 
-      // Sinh lời giải thích tiếng Việt tự nhiên, minh bạch
       var reasons = [];
       if (shiftDeficit > 0.25) {
         reasons.push('đang thấp hơn định mức chuẩn ' + shiftDeficit.toFixed(1) + ' ca (đã trừ phép/công tác & thời gian nghỉ)');

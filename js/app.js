@@ -1,6 +1,6 @@
 /**
  * app.js
- * Điểm khởi chạy ứng dụng, gắn sự kiện và điều phối trạng thái giữa State, Scheduler, Advisory, Export và UI.
+ * Điểm khởi chạy ứng dụng, gắn sự kiện và điều phối trạng thái giữa State, Scheduler, Advisory, Export, PWA và UI.
  */
 (function (root) {
   'use strict';
@@ -12,6 +12,7 @@
   var Advisory = GuardApp.Advisory;
   var Export = GuardApp.Export;
   var UI = GuardApp.UI;
+  var PWA = GuardApp.PWA;
 
   var appState = State.loadState();
   var history = new State.HistoryManager(50);
@@ -150,7 +151,6 @@
   }
 
   function bindEvents() {
-    // Month & Year selectors
     document.getElementById('btn-prev-month').addEventListener('click', function () { changeMonth(-1); });
     document.getElementById('btn-next-month').addEventListener('click', function () { changeMonth(1); });
     document.getElementById('select-month').addEventListener('change', function (e) {
@@ -166,7 +166,6 @@
       refreshUI();
     });
 
-    // Generate & Rebalance
     document.getElementById('btn-generate').addEventListener('click', function () {
       runGenerate(1, true);
     });
@@ -178,7 +177,6 @@
       UI.openRebalanceModal(getCtx(), suggested);
     });
 
-    // Undo / Redo / Theme / Print
     document.getElementById('btn-undo').addEventListener('click', handleUndo);
     document.getElementById('btn-redo').addEventListener('click', handleRedo);
     document.getElementById('btn-theme').addEventListener('click', function () {
@@ -190,7 +188,7 @@
       window.print();
     });
 
-    // Export / Import
+    // Global & Per-Menu CSV / JSON Export & Import
     document.getElementById('btn-export-csv').addEventListener('click', function () {
       Export.exportCSV({
         state: appState,
@@ -198,8 +196,72 @@
         month: appState.currentMonth,
         stats: currentStats
       });
-      UI.showToast('Đã xuất báo cáo CSV (UTF-8 chuẩn Excel).', 'success');
+      UI.showToast('Đã xuất báo cáo CSV tổng hợp (UTF-8 chuẩn Excel).', 'success');
     });
+
+    document.getElementById('btn-export-schedule-csv').addEventListener('click', function () {
+      Export.exportScheduleCSV({
+        state: appState,
+        year: appState.currentYear,
+        month: appState.currentMonth,
+        stats: currentStats
+      });
+      UI.showToast('Đã xuất CSV Ma trận lịch gác.', 'success');
+    });
+
+    document.getElementById('btn-export-slots-csv').addEventListener('click', function () {
+      Export.exportSlotComparisonCSV({
+        state: appState,
+        year: appState.currentYear,
+        month: appState.currentMonth,
+        stats: currentStats,
+        scope: uiState.slotScope
+      });
+      UI.showToast('Đã xuất CSV Bảng tổng hợp theo khung giờ.', 'success');
+    });
+
+    document.getElementById('btn-export-fairness-csv').addEventListener('click', function () {
+      Export.exportFairnessCSV({
+        state: appState,
+        year: appState.currentYear,
+        month: appState.currentMonth,
+        stats: currentStats
+      });
+      UI.showToast('Đã xuất CSV Bảng định mức công bằng.', 'success');
+    });
+
+    document.getElementById('btn-export-personnel-csv').addEventListener('click', function () {
+      Export.exportPersonnelCSV(appState);
+      UI.showToast('Đã xuất CSV danh sách quân nhân (có thể sửa trên Excel và nhập lại).', 'success');
+    });
+
+    document.getElementById('btn-import-personnel-csv').addEventListener('click', function () {
+      document.getElementById('input-import-personnel-csv').click();
+    });
+
+    document.getElementById('input-import-personnel-csv').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (evt) {
+        var parsed = Export.parsePersonnelCSV(evt.target.result, appState.personnel);
+        if (!parsed.ok) {
+          UI.showToast(parsed.error, 'danger');
+          return;
+        }
+        commitMutation(function (st) {
+          st.personnel = parsed.personnel;
+        }, 'Đã nhập CSV quân nhân: cập nhật ' + parsed.updatedCount + ', thêm mới ' + parsed.addedCount + ' người.');
+      };
+      reader.readAsText(file, 'utf-8');
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-export-absences-csv').addEventListener('click', function () {
+      Export.exportAbsencesCSV(appState);
+      UI.showToast('Đã xuất CSV danh sách Nghỉ phép & Công tác.', 'success');
+    });
+
     document.getElementById('btn-export-json').addEventListener('click', function () {
       Export.exportJSON(appState);
       UI.showToast('Đã xuất file sao lưu JSON.', 'success');
@@ -336,7 +398,6 @@
       }, 'Đã khôi phục danh sách 13 quân nhân mặc định.', 'info');
     });
 
-    // Personnel table Edit / Delete actions
     document.getElementById('personnel-table-container').addEventListener('click', function (e) {
       var editBtn = e.target.closest('[data-action="edit-member"]');
       if (editBtn) {
@@ -386,7 +447,6 @@
         return;
       }
 
-      // Kiểm tra có đè lên ca đã phân trong tháng đang xem không
       var curEntries = State.getMonthSchedule(appState, appState.currentYear, appState.currentMonth).entries || {};
       var conflicts = 0;
       var eKeys = Object.keys(curEntries);
@@ -434,7 +494,7 @@
       }, 'Đã xóa bản ghi nghỉ phép / công tác.', 'info');
     });
 
-    // Shift settings
+    // Shift settings & editable slot times
     document.getElementById('btn-preset-11').addEventListener('click', function () {
       commitMutation(function (st) {
         st.settings.activeSlotIds = Constants.SHIFT_PRESETS.all11.slice();
@@ -445,26 +505,51 @@
         st.settings.activeSlotIds = Constants.SHIFT_PRESETS.sixShifts.slice();
       }, 'Đã chuyển sang chế độ 6 ca/ngày.');
     });
+    document.getElementById('btn-reset-default-slots').addEventListener('click', function () {
+      commitMutation(function (st) {
+        st.settings.customSlots = State.normalizeCustomSlots(Constants.TIME_SLOTS);
+      }, 'Đã khôi phục khung giờ mặc định cho 11 ca.', 'info');
+    });
 
     document.getElementById('slot-checkboxes-container').addEventListener('change', function (e) {
       var cb = e.target.closest('[data-action="toggle-slot"]');
-      if (!cb) return;
-      var slotId = parseInt(cb.value, 10);
-      var current = appState.settings.activeSlotIds.slice();
-      if (cb.checked) {
-        if (current.indexOf(slotId) === -1) current.push(slotId);
-      } else {
-        if (current.length <= 1) {
-          cb.checked = true;
-          UI.showToast('Phải có ít nhất 1 ca hoạt động trong ngày.', 'warn');
+      if (cb) {
+        var slotId = parseInt(cb.value, 10);
+        var current = appState.settings.activeSlotIds.slice();
+        if (cb.checked) {
+          if (current.indexOf(slotId) === -1) current.push(slotId);
+        } else {
+          if (current.length <= 1) {
+            cb.checked = true;
+            UI.showToast('Phải có ít nhất 1 ca hoạt động trong ngày.', 'warn');
+            return;
+          }
+          current = current.filter(function (id) { return id !== slotId; });
+        }
+        current.sort(function (a, b) { return a - b; });
+        commitMutation(function (st) {
+          st.settings.activeSlotIds = current;
+        });
+        return;
+      }
+
+      var editor = e.target.closest('[data-action="edit-slot-field"]');
+      if (editor) {
+        var editSlotId = parseInt(editor.getAttribute('data-slot-id'), 10);
+        var field = editor.getAttribute('data-field');
+        var patch = {};
+        patch[field] = editor.type === 'checkbox' ? editor.checked : editor.value;
+
+        var res = State.updateCustomSlot(appState.settings, editSlotId, patch);
+        if (!res.ok) {
+          UI.showToast(res.error, 'danger');
+          refreshUI();
           return;
         }
-        current = current.filter(function (id) { return id !== slotId; });
+        commitMutation(function (st) {
+          st.settings.customSlots = res.customSlots;
+        }, 'Đã cập nhật cấu hình Ca ' + editSlotId + '.');
       }
-      current.sort(function (a, b) { return a - b; });
-      commitMutation(function (st) {
-        st.settings.activeSlotIds = current;
-      });
     });
 
     document.getElementById('select-min-rest-hours').addEventListener('change', function (e) {
@@ -472,6 +557,29 @@
       commitMutation(function (st) {
         st.settings.minRestHours = isNaN(val) ? 4 : val;
       }, 'Đã cập nhật thời gian nghỉ tối thiểu: ' + val + ' giờ.');
+    });
+
+    // Tab 4 About PWA actions
+    document.getElementById('panel-about').addEventListener('click', function (e) {
+      if (e.target.id === 'btn-pwa-check-update' && PWA) {
+        PWA.checkForUpdates(function (info) {
+          if (!info.supported) {
+            UI.showToast('Service Worker chỉ hoạt động khi chạy qua HTTPS hoặc GitHub Pages.', 'info');
+          } else if (info.hasUpdate) {
+            UI.showToast('Đang chuẩn bị bản cập nhật mới...', 'success');
+          } else {
+            UI.showToast('Bạn đang dùng phiên bản mới nhất (v' + Constants.APP_VERSION + ').', 'success');
+          }
+        });
+      } else if (e.target.id === 'btn-pwa-install-help' && PWA) {
+        var mode = PWA.triggerInstallOrGuide();
+        if (mode === 'standalone') {
+          UI.showToast('Ứng dụng đã được cài đặt và đang chạy ở chế độ độc lập.', 'success');
+        } else {
+          UI.showToast('Đã hiển thị hướng dẫn / hộp thoại lưu ứng dụng ở đầu trang.', 'info');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      }
     });
 
     // Modal interactions
@@ -622,7 +730,6 @@
       }
     });
 
-    // Modal edit member submit
     document.getElementById('modal-body').addEventListener('submit', function (e) {
       if (e.target.id !== 'form-edit-member') return;
       e.preventDefault();
@@ -654,7 +761,6 @@
       UI.closeModal();
     });
 
-    // Keyboard shortcuts
     document.addEventListener('keydown', function (e) {
       var tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
       var inInput = tag === 'input' || tag === 'textarea' || tag === 'select';
@@ -684,7 +790,6 @@
   }
 
   function init() {
-    // Khôi phục từ IndexedDB nếu LocalStorage trống
     var hasLocal = false;
     try {
       hasLocal = Boolean(localStorage.getItem(Constants.STORAGE_KEY));
@@ -694,6 +799,10 @@
 
     bindEvents();
     refreshUI();
+
+    if (PWA) {
+      PWA.init();
+    }
 
     if (!hasLocal) {
       State.loadStateFromIDB(function (idbState) {

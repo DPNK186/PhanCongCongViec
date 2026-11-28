@@ -1,7 +1,7 @@
 /**
  * export.js
- * Xuất/Nhập sao lưu JSON đầy đủ và xuất báo cáo CSV (UTF-8 BOM mở tiếng Việt chuẩn Excel),
- * gồm Ma trận lịch trực tháng, Bảng tổng hợp theo từng khung giờ × người và Bảng định mức.
+ * Xuất/Nhập sao lưu JSON, xuất báo cáo CSV tổng hợp & xuất/nhập CSV độc lập theo từng menu
+ * (Lịch gác, Tổng hợp theo khung giờ, Định mức công bằng, Quân nhân mass-edit, Nghỉ phép/Công tác).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -31,6 +31,61 @@
 
   function csvRow(arr) {
     return arr.map(csvEscape).join(',');
+  }
+
+  /**
+   * Bộ đọc CSV chuẩn RFC-4180 (xử lý UTF-8 BOM, dấu ngoặc kép chứa dấu phẩy, xuống dòng CRLF/LF).
+   */
+  function parseCSV(text) {
+    if (!text || typeof text !== 'string') return [];
+    var clean = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+    var rows = [];
+    var row = [];
+    var field = '';
+    var inQuotes = false;
+
+    for (var i = 0; i < clean.length; i++) {
+      var ch = clean[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (clean[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(field);
+          field = '';
+        } else if (ch === '\r') {
+          if (clean[i + 1] === '\n') i++;
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = '';
+        } else if (ch === '\n') {
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = '';
+        } else {
+          field += ch;
+        }
+      }
+    }
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows.filter(function (r) {
+      return r.some(function (cell) { return String(cell).trim() !== ''; });
+    });
   }
 
   function triggerDownload(filename, content, mimeType) {
@@ -75,28 +130,19 @@
     }
   }
 
-  function buildCSVContent(params) {
-    var state = params.state;
-    var year = params.year;
-    var month = params.month;
-    var stats = params.stats || Scheduler.computeFairnessStats({ state: state, year: year, month: month });
+  /* ===================== CÁC HÀM BUILD CSV ĐỘC LẬP ===================== */
+
+  function appendScheduleLines(lines, state, year, month, stats) {
     var schedule = State.getMonthSchedule(state, year, month);
     var entries = schedule.entries || {};
     var activeSlots = stats.activeSlots;
-    var lines = [];
 
-    lines.push(csvRow(['BÁO CÁO LỊCH TRỰC & PHÂN TÍCH CÔNG BẰNG THÁNG ' + State.pad2(month) + '/' + year]));
-    lines.push(csvRow(['Quân số đơn vị', state.personnel.length, 'Quân số hoạt động tháng', stats.activeMemberCount, 'Chỉ số công bằng (%)', stats.fairnessIndex]));
-    lines.push('');
-
-    // Phần 1: Ma trận lịch trực
-    lines.push(csvRow(['1. MA TRẬN LỊCH TRỰC THÁNG ' + State.pad2(month) + '/' + year]));
-    var header1 = ['Ngày', 'Thứ', 'Chẵn/Lẻ'];
+    var header = ['Ngày', 'Thứ', 'Chẵn/Lẻ'];
     for (var s = 0; s < activeSlots.length; s++) {
-      header1.push('Ca ' + activeSlots[s].id + ' (' + activeSlots[s].label + ')');
+      header.push('Ca ' + activeSlots[s].id + ' (' + activeSlots[s].label + ')');
     }
-    header1.push('Nghỉ phép / Công tác / Ngoài lịch gác');
-    lines.push(csvRow(header1));
+    header.push('Nghỉ phép / Công tác / Ngoài lịch gác');
+    lines.push(csvRow(header));
 
     for (var day = 1; day <= stats.daysInMonth; day++) {
       var dateStr = State.formatDateISO(year, month, day);
@@ -129,45 +175,69 @@
       row.push(absNotes.join('; '));
       lines.push(csvRow(row));
     }
+  }
 
-    lines.push('');
-    // Phần 2: Bảng tổng hợp các ca đã gác theo từng khung giờ × từng quân nhân
-    lines.push(csvRow(['2. BẢNG TỔNG HỢP CÁC CA ĐÃ GÁC THEO KHUNG GIỜ (SO SÁNH CÔNG BẰNG)']));
-    var header2 = ['Quân nhân', 'Nhóm'];
-    for (var s2 = 0; s2 < activeSlots.length; s2++) {
-      header2.push('Ca ' + activeSlots[s2].id + ' (' + activeSlots[s2].label + ') [Ca / Giờ]');
+  function appendSlotSummaryLines(lines, state, stats, scope) {
+    var isCum = scope === 'cumulative';
+    var activeSlots = stats.activeSlots;
+    var rowsData = stats.members;
+    var slotStats = stats.slotStats;
+
+    if (isCum) {
+      var cum = Scheduler.computeCumulativeSlotSummary(state);
+      rowsData = cum.members;
+      slotStats = cum.slotStats;
+      lines.push(csvRow(['PHẠM VI', 'Tích lũy ' + cum.monthsIncluded.length + ' tháng (' + cum.monthsIncluded.join(', ') + ')']));
+    } else {
+      lines.push(csvRow(['PHẠM VI', 'Tháng ' + State.pad2(stats.month) + '/' + stats.year]));
     }
-    header2.push('Tổng ca', 'Định mức ca', 'Tổng giờ', 'Định mức giờ', 'Chênh lệch ca');
-    lines.push(csvRow(header2));
 
-    for (var mIdx = 0; mIdx < stats.members.length; mIdx++) {
-      var ms = stats.members[mIdx];
-      var grp = Constants.GROUPS[ms.group] ? Constants.GROUPS[ms.group].shortLabel : ms.group;
-      var row2 = [ms.name, grp];
-      for (var s3 = 0; s3 < activeSlots.length; s3++) {
-        var slotInfo = ms.bySlot[activeSlots[s3].id];
-        row2.push(slotInfo.count + ' ca (' + slotInfo.hours.toFixed(1) + 'h)');
+    var header = ['Quân nhân', 'Nhóm'];
+    for (var s = 0; s < activeSlots.length; s++) {
+      header.push('Ca ' + activeSlots[s].id + ' (' + activeSlots[s].label + ') [Ca / Giờ]');
+    }
+    header.push('Tổng ca', 'Định mức ca', 'Tổng giờ', 'Định mức giờ', 'Chênh lệch ca');
+    lines.push(csvRow(header));
+
+    for (var i = 0; i < rowsData.length; i++) {
+      var row = rowsData[i];
+      var grp = Constants.GROUPS[row.group] ? Constants.GROUPS[row.group].shortLabel : row.group;
+      var tShifts = isCum ? row.totalTargetShifts : row.targetShifts;
+      var tHours = isCum ? row.totalTargetHours : row.targetHours;
+      var out = [row.name, grp];
+      for (var si = 0; si < activeSlots.length; si++) {
+        var info = row.bySlot[activeSlots[si].id];
+        out.push(info.count + ' ca (' + info.hours.toFixed(1) + 'h)');
       }
-      row2.push(
-        ms.actualShifts,
-        ms.targetShifts.toFixed(2),
-        ms.actualHours.toFixed(1),
-        ms.targetHours.toFixed(1),
-        (ms.deltaShifts >= 0 ? '+' : '') + ms.deltaShifts.toFixed(2)
+      out.push(
+        row.actualShifts,
+        tShifts.toFixed(2),
+        row.actualHours.toFixed(1),
+        tHours.toFixed(1),
+        (row.deltaShifts >= 0 ? '+' : '') + row.deltaShifts.toFixed(2)
       );
-      lines.push(csvRow(row2));
+      lines.push(csvRow(out));
     }
 
-    lines.push('');
-    // Phần 3: Bảng định mức & trừ phép/công tác
-    lines.push(csvRow(['3. BẢNG ĐỊNH MỨC QUY ĐỔI & CÔNG BẰNG (ĐÃ TRỪ PHÉP / CÔNG TÁC / NGOÀI THỜI GIAN GÁC)']));
+    var avgRow = ['TB / quân nhân', '-'];
+    var minMaxRow = ['Min - Max', '-'];
+    for (var fi = 0; fi < activeSlots.length; fi++) {
+      var st = slotStats[activeSlots[fi].id];
+      avgRow.push(st.avgCount.toFixed(1) + ' ca (' + st.avgHours.toFixed(1) + 'h)');
+      minMaxRow.push(st.minCount + ' - ' + st.maxCount + ' ca');
+    }
+    lines.push(csvRow(avgRow));
+    lines.push(csvRow(minMaxRow));
+  }
+
+  function appendFairnessLines(lines, stats) {
     lines.push(csvRow([
       'Quân nhân', 'Nhóm', 'Bắt đầu gác', 'Kết thúc gác',
       'Ngày khả dụng', 'Nghỉ phép', 'Công tác', 'Ngoài TG gác',
       'Định mức ca', 'Thực tế ca', 'Chênh lệch', 'Ca Ngày', 'Ca Chiều/Tối', 'Ca Đêm', 'Tổng giờ'
     ]));
-    for (var m3 = 0; m3 < stats.members.length; m3++) {
-      var st = stats.members[m3];
+    for (var i = 0; i < stats.members.length; i++) {
+      var st = stats.members[i];
       var gLabel = Constants.GROUPS[st.group] ? Constants.GROUPS[st.group].label : st.group;
       lines.push(csvRow([
         st.name,
@@ -187,7 +257,245 @@
         st.actualHours.toFixed(1)
       ]));
     }
+  }
 
+  /**
+   * 1. CSV Tổng hợp đầy đủ (nút Sao lưu/Báo cáo chung trên Topbar)
+   */
+  function buildCSVContent(params) {
+    var state = params.state;
+    var year = params.year;
+    var month = params.month;
+    var stats = params.stats || Scheduler.computeFairnessStats({ state: state, year: year, month: month });
+    var lines = [];
+
+    lines.push(csvRow(['BÁO CÁO LỊCH TRỰC & PHÂN TÍCH CÔNG BẰNG THÁNG ' + State.pad2(month) + '/' + year]));
+    lines.push(csvRow(['Quân số đơn vị', state.personnel.length, 'Quân số hoạt động tháng', stats.activeMemberCount, 'Chỉ số công bằng (%)', stats.fairnessIndex]));
+    lines.push('');
+
+    lines.push(csvRow(['1. MA TRẬN LỊCH TRỰC THÁNG ' + State.pad2(month) + '/' + year]));
+    appendScheduleLines(lines, state, year, month, stats);
+    lines.push('');
+
+    lines.push(csvRow(['2. BẢNG TỔNG HỢP CÁC CA ĐÃ GÁC THEO KHUNG GIỜ (SO SÁNH CÔNG BẰNG)']));
+    appendSlotSummaryLines(lines, state, stats, 'month');
+    lines.push('');
+
+    lines.push(csvRow(['3. BẢNG ĐỊNH MỨC QUY ĐỔI & CÔNG BẰNG (ĐÃ TRỪ PHÉP / CÔNG TÁC / NGOÀI THỜI GIAN GÁC)']));
+    appendFairnessLines(lines, stats);
+
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  /**
+   * 2. CSV độc lập Menu 1: Chỉ Ma trận Lịch gác tháng
+   */
+  function buildScheduleCSV(params) {
+    var state = params.state;
+    var year = params.year;
+    var month = params.month;
+    var stats = params.stats || Scheduler.computeFairnessStats({ state: state, year: year, month: month });
+    var lines = [];
+    lines.push(csvRow(['LỊCH GÁC THÁNG ' + State.pad2(month) + '/' + year]));
+    appendScheduleLines(lines, state, year, month, stats);
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  /**
+   * 3. CSV độc lập Menu 2A: Bảng Tổng hợp theo từng khung giờ (Tháng hoặc Tích lũy)
+   */
+  function buildSlotComparisonCSV(params) {
+    var state = params.state;
+    var year = params.year;
+    var month = params.month;
+    var scope = params.scope === 'cumulative' ? 'cumulative' : 'month';
+    var stats = params.stats || Scheduler.computeFairnessStats({ state: state, year: year, month: month });
+    var lines = [];
+    lines.push(csvRow(['BẢNG TỔNG HỢP CÁC CA ĐÃ GÁC THEO KHUNG GIỜ × QUÂN NHÂN']));
+    appendSlotSummaryLines(lines, state, stats, scope);
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  /**
+   * 4. CSV độc lập Menu 2B: Bảng Định mức quy đổi & Chênh lệch
+   */
+  function buildFairnessCSV(params) {
+    var state = params.state;
+    var year = params.year;
+    var month = params.month;
+    var stats = params.stats || Scheduler.computeFairnessStats({ state: state, year: year, month: month });
+    var lines = [];
+    lines.push(csvRow(['BẢNG ĐỊNH MỨC QUY ĐỔI & CÔNG BẰNG THÁNG ' + State.pad2(month) + '/' + year]));
+    lines.push(csvRow(['Chỉ số công bằng (%)', stats.fairnessIndex, 'Độ lệch chuẩn (ca)', stats.stdDevShifts.toFixed(2)]));
+    appendFairnessLines(lines, stats);
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  /**
+   * 5. CSV độc lập Menu 3A: Danh sách Quân nhân (cột chuẩn phục vụ Mass Edit & Import lại)
+   */
+  function buildPersonnelCSV(state) {
+    var lines = [];
+    lines.push(csvRow(['id', 'name', 'group', 'dutyStartDate', 'dutyEndDate', 'note']));
+    var list = (state && state.personnel) || [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      lines.push(csvRow([
+        m.id,
+        m.name,
+        m.group,
+        m.dutyStartDate || '',
+        m.dutyEndDate || '',
+        m.note || ''
+      ]));
+    }
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function normalizeImportedGroup(rawGroup) {
+    var s = String(rawGroup || '').trim().toLowerCase();
+    if (!s) return 'standard';
+    if (s === 'family_even' || s.indexOf('chẵn') !== -1 || s.indexOf('chan') !== -1 || s === 'even') {
+      return 'family_even';
+    }
+    if (s === 'family_odd' || s.indexOf('lẻ') !== -1 || s.indexOf('le') !== -1 || s === 'odd') {
+      return 'family_odd';
+    }
+    return 'standard';
+  }
+
+  function normalizeImportedDate(rawDate) {
+    var s = String(rawDate || '').trim();
+    if (!s || s === '-') return '';
+    if (State.parseDateISO(s)) return s;
+    var dmy = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(s);
+    if (dmy) {
+      var iso = dmy[3] + '-' + State.pad2(parseInt(dmy[2], 10)) + '-' + State.pad2(parseInt(dmy[1], 10));
+      if (State.parseDateISO(iso)) return iso;
+    }
+    return '';
+  }
+
+  /**
+   * Nhập CSV quân nhân để cập nhật hàng loạt (theo cột id) hoặc thêm mới.
+   */
+  function parsePersonnelCSV(csvText, existingPersonnel) {
+    var rows = parseCSV(csvText);
+    if (rows.length === 0) {
+      return { ok: false, error: 'Tệp CSV trống hoặc không có dữ liệu hợp lệ.' };
+    }
+
+    var header = rows[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
+    var colIdx = { id: -1, name: -1, group: -1, start: -1, end: -1, note: -1 };
+
+    for (var c = 0; c < header.length; c++) {
+      var h = header[c];
+      if (h === 'id' || h === 'mã' || h === 'ma') colIdx.id = c;
+      else if (h === 'name' || h === 'họ và tên' || h === 'họ tên' || h === 'tên') colIdx.name = c;
+      else if (h === 'group' || h === 'nhóm' || h === 'nhóm khu gia đình') colIdx.group = c;
+      else if (h === 'dutystartdate' || h === 'bắt đầu gác' || h === 'ngày bắt đầu gác') colIdx.start = c;
+      else if (h === 'dutyenddate' || h === 'kết thúc gác' || h === 'ngày kết thúc gác') colIdx.end = c;
+      else if (h === 'note' || h === 'ghi chú') colIdx.note = c;
+    }
+
+    var startRow = 1;
+    if (colIdx.name === -1) {
+      // Fallback: không có dòng header chuẩn -> map theo thứ tự id,name,group,start,end,note hoặc name,group,...
+      if (rows[0].length >= 2) {
+        colIdx = { id: 0, name: 1, group: 2, start: 3, end: 4, note: 5 };
+        startRow = 0;
+      } else {
+        return { ok: false, error: 'Không tìm thấy cột "name" (hoặc "Họ và tên") trong tệp CSV.' };
+      }
+    }
+
+    var nextList = State.cloneDeep(existingPersonnel || []);
+    var idxById = {};
+    for (var i = 0; i < nextList.length; i++) {
+      idxById[nextList[i].id] = i;
+    }
+
+    var updatedCount = 0;
+    var addedCount = 0;
+    var skippedCount = 0;
+
+    for (var r = startRow; r < rows.length; r++) {
+      var cells = rows[r];
+      var rawId = colIdx.id >= 0 ? String(cells[colIdx.id] || '').trim() : '';
+      var rawName = colIdx.name >= 0 ? String(cells[colIdx.name] || '').trim() : '';
+      if (!rawName) {
+        skippedCount++;
+        continue;
+      }
+      var group = normalizeImportedGroup(colIdx.group >= 0 ? cells[colIdx.group] : '');
+      var start = normalizeImportedDate(colIdx.start >= 0 ? cells[colIdx.start] : '');
+      var end = normalizeImportedDate(colIdx.end >= 0 ? cells[colIdx.end] : '');
+      if (start && end && start > end) {
+        var tmp = start;
+        start = end;
+        end = tmp;
+      }
+      var note = colIdx.note >= 0 ? String(cells[colIdx.note] || '').trim() : '';
+
+      if (rawId && idxById[rawId] !== undefined) {
+        var target = nextList[idxById[rawId]];
+        target.name = rawName;
+        target.group = group;
+        target.dutyStartDate = start;
+        target.dutyEndDate = end;
+        target.note = note;
+        updatedCount++;
+      } else {
+        var newId = rawId && idxById[rawId] === undefined ? rawId : State.generateId('p');
+        idxById[newId] = nextList.length;
+        nextList.push({
+          id: newId,
+          name: rawName,
+          group: group,
+          dutyStartDate: start,
+          dutyEndDate: end,
+          note: note
+        });
+        addedCount++;
+      }
+    }
+
+    if (updatedCount === 0 && addedCount === 0) {
+      return { ok: false, error: 'Không có dòng quân nhân hợp lệ nào được nhập.' };
+    }
+
+    return {
+      ok: true,
+      personnel: nextList,
+      updatedCount: updatedCount,
+      addedCount: addedCount,
+      skippedCount: skippedCount
+    };
+  }
+
+  /**
+   * 6. CSV độc lập Menu 3B: Danh sách Nghỉ phép & Công tác
+   */
+  function buildAbsencesCSV(state) {
+    var nameMap = {};
+    var personnel = (state && state.personnel) || [];
+    for (var i = 0; i < personnel.length; i++) {
+      nameMap[personnel[i].id] = personnel[i].name;
+    }
+    var lines = [];
+    lines.push(csvRow(['memberId', 'Quân nhân', 'Loại', 'Từ ngày', 'Đến ngày', 'Ghi chú']));
+    var absences = (state && state.absences) || [];
+    for (var j = 0; j < absences.length; j++) {
+      var ab = absences[j];
+      lines.push(csvRow([
+        ab.memberId,
+        nameMap[ab.memberId] || '',
+        ab.type === 'duty' ? 'Công tác' : 'Nghỉ phép',
+        State.formatDateVN(ab.startDate),
+        State.formatDateVN(ab.endDate),
+        ab.note || ''
+      ]));
+    }
     return '\uFEFF' + lines.join('\r\n');
   }
 
@@ -197,10 +505,52 @@
     return triggerDownload(fname, csv, 'text/csv;charset=utf-8');
   }
 
+  function exportScheduleCSV(params) {
+    var csv = buildScheduleCSV(params);
+    var fname = 'lich-gac-' + params.year + '-' + State.pad2(params.month) + '.csv';
+    return triggerDownload(fname, csv, 'text/csv;charset=utf-8');
+  }
+
+  function exportSlotComparisonCSV(params) {
+    var csv = buildSlotComparisonCSV(params);
+    var fname = params.scope === 'cumulative'
+      ? 'tong-hop-gio-tich-luy.csv'
+      : ('tong-hop-gio-' + params.year + '-' + State.pad2(params.month) + '.csv');
+    return triggerDownload(fname, csv, 'text/csv;charset=utf-8');
+  }
+
+  function exportFairnessCSV(params) {
+    var csv = buildFairnessCSV(params);
+    var fname = 'dinh-muc-cong-bang-' + params.year + '-' + State.pad2(params.month) + '.csv';
+    return triggerDownload(fname, csv, 'text/csv;charset=utf-8');
+  }
+
+  function exportPersonnelCSV(state) {
+    var csv = buildPersonnelCSV(state);
+    return triggerDownload('quan-nhan.csv', csv, 'text/csv;charset=utf-8');
+  }
+
+  function exportAbsencesCSV(state) {
+    var csv = buildAbsencesCSV(state);
+    return triggerDownload('nghi-phep-cong-tac.csv', csv, 'text/csv;charset=utf-8');
+  }
+
   return {
+    parseCSV: parseCSV,
     exportJSON: exportJSON,
     parseAndValidateImportJSON: parseAndValidateImportJSON,
     buildCSVContent: buildCSVContent,
-    exportCSV: exportCSV
+    buildScheduleCSV: buildScheduleCSV,
+    buildSlotComparisonCSV: buildSlotComparisonCSV,
+    buildFairnessCSV: buildFairnessCSV,
+    buildPersonnelCSV: buildPersonnelCSV,
+    parsePersonnelCSV: parsePersonnelCSV,
+    buildAbsencesCSV: buildAbsencesCSV,
+    exportCSV: exportCSV,
+    exportScheduleCSV: exportScheduleCSV,
+    exportSlotComparisonCSV: exportSlotComparisonCSV,
+    exportFairnessCSV: exportFairnessCSV,
+    exportPersonnelCSV: exportPersonnelCSV,
+    exportAbsencesCSV: exportAbsencesCSV
   };
 });

@@ -1,8 +1,8 @@
 /**
  * tests/verify.js
  * Bộ kiểm thử tự động Node.js xác minh toàn bộ nghiệp vụ lập lịch,
- * ràng buộc cứng, quân số mở (ngày bắt đầu/kết thúc gác), công bằng quy đổi,
- * tổng hợp theo khung giờ, gợi ý thay ca, đổi ca và xuất CSV/JSON.
+ * ràng buộc cứng, quân số mở, công bằng quy đổi, tổng hợp theo khung giờ,
+ * chỉnh sửa giờ các ca trực, gợi ý thay ca, đổi ca và xuất/nhập CSV/JSON.
  */
 'use strict';
 
@@ -28,7 +28,7 @@ function test(name, fn) {
 }
 
 function assertAllHardConstraintsClean(state, year, month, entries) {
-  var activeSlots = Scheduler.getActiveSlots(state.settings.activeSlotIds);
+  var activeSlots = Scheduler.getActiveSlots(state.settings.activeSlotIds, state);
   var days = State.getDaysInMonth(year, month);
   var minRestHours = state.settings.minRestHours;
   var memberById = {};
@@ -47,14 +47,13 @@ function assertAllHardConstraintsClean(state, year, month, entries) {
       var mem = memberById[ent.memberId];
       assert(mem, 'Unknown memberId ' + ent.memberId);
 
-      // Thu thập mọi ca khác của quân nhân này
       var otherSlots = [];
       var allKeys = Object.keys(entries);
       for (var k = 0; k < allKeys.length; k++) {
         if (allKeys[k] === key) continue;
         var oe = entries[allKeys[k]];
         if (oe && oe.memberId === mem.id) {
-          otherSlots.push({ day: oe.day, slot: Scheduler.getSlotById(oe.slotId) });
+          otherSlots.push({ day: oe.day, slot: Scheduler.getSlotById(oe.slotId, state) });
         }
       }
 
@@ -102,9 +101,8 @@ test('2. Default 13-person 11-shift schedule: 0 hard violations & high fairness'
   assert(res.stats.fairnessIndex >= 85, 'Expected fairnessIndex >= 85, got ' + res.stats.fairnessIndex);
   assert(elapsed < 500, 'Expected runtime < 500ms, got ' + elapsed + 'ms');
 
-  // Kiểm tra biên qua đêm Ca 11 ngày D -> Ca 1 ngày D+1 có khoảng nghỉ 0 phút
-  var s11 = Scheduler.getSlotById(11);
-  var s1 = Scheduler.getSlotById(1);
+  var s11 = Scheduler.getSlotById(11, st);
+  var s1 = Scheduler.getSlotById(1, st);
   assert.strictEqual(Scheduler.getGapMinutes(5, s11, 6, s1), 0);
 });
 
@@ -122,7 +120,7 @@ test('3. Per-slot fairness distribution across active slots', function () {
 
 // 4. Quy đổi định mức khi có Nghỉ phép (15 ngày), Công tác (10 ngày) & khoảng nghỉ chồng lấn/vắt qua tháng
 test('4. Prorated fairness with heavy leave/duty and overlapping cross-month ranges', function () {
-  var st = State.createDefaultState(2026, 4); // 30 ngày
+  var st = State.createDefaultState(2026, 4);
   st.absences = [
     { id: 'a1', memberId: 'p01', type: 'leave', startDate: '2026-03-28', endDate: '2026-04-15', note: 'Vắt tháng' },
     { id: 'a2', memberId: 'p01', type: 'leave', startDate: '2026-04-10', endDate: '2026-04-15', note: 'Chồng lấn' },
@@ -142,7 +140,6 @@ test('4. Prorated fairness with heavy leave/duty and overlapping cross-month ran
   assert.strictEqual(p10.activeDays, 20);
   assert.strictEqual(p11.activeDays, 30);
 
-  // Định mức của p01 (15 ngày) phải bằng một nửa của p11 (30 ngày)
   assert(Math.abs(p01.targetShifts - p11.targetShifts * 0.5) < 0.01);
   assert(Math.abs(p01.deltaShifts) <= 1.5, 'p01 should not be penalized or overloaded: ' + p01.deltaShifts);
   assert(Math.abs(p10.deltaShifts) <= 1.5, 'p10 should match prorated quota: ' + p10.deltaShifts);
@@ -150,11 +147,9 @@ test('4. Prorated fairness with heavy leave/duty and overlapping cross-month ran
 
 // 5. Quân số mở: Thêm / Bớt quân nhân + Ngày bắt đầu / Kết thúc gác
 test('5. Open roster add/remove and dutyStartDate/dutyEndDate active windows', function () {
-  var st = State.createDefaultState(2026, 5); // 31 ngày
-  // Thêm 2 người mới: 1 người vào gác từ 16/05, 1 người tạm nghỉ cả tháng (bắt đầu tháng 6)
+  var st = State.createDefaultState(2026, 5);
   st.personnel.push({ id: 'p14', name: 'Quân nhân Mới 14', group: 'standard', dutyStartDate: '2026-05-16', dutyEndDate: '', note: '' });
   st.personnel.push({ id: 'p15', name: 'Quân nhân Mới 15', group: 'standard', dutyStartDate: '2026-06-01', dutyEndDate: '', note: '' });
-  // Đặt ngày kết thúc gác cho p02 vào 10/05
   st.personnel[1].dutyEndDate = '2026-05-10';
 
   var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 5 });
@@ -171,7 +166,6 @@ test('5. Open roster add/remove and dutyStartDate/dutyEndDate active windows', f
   assert.strictEqual(p15.targetShifts, 0);
   assert.strictEqual(p02.rosterDays, 10);
 
-  // Kiểm tra p14 chỉ trực từ ngày 16 trở đi, p02 chỉ trực tới ngày 10
   for (var i = 0; i < p14.assignedEntries.length; i++) {
     assert(p14.assignedEntries[i].day >= 16, 'p14 scheduled before dutyStartDate');
   }
@@ -179,7 +173,6 @@ test('5. Open roster add/remove and dutyStartDate/dutyEndDate active windows', f
     assert(p02.assignedEntries[j].day <= 10, 'p02 scheduled after dutyEndDate');
   }
 
-  // Test thu gọn quân số xuống 10 người vẫn chạy mượt
   st.personnel = st.personnel.slice(0, 10);
   var res10 = Scheduler.generateSchedule({ state: st, year: 2026, month: 5 });
   assertAllHardConstraintsClean(st, 2026, 5, res10.entries);
@@ -198,7 +191,7 @@ test('6. Toggle between 11 shifts/day, 6 shifts/day, and custom subset', functio
 
 // 7. Ngày 0 quân nhân khả dụng -> không lỗi NaN / crash, đánh dấu ô trống
 test('7. Zero-availability day edge case handled gracefully without NaN', function () {
-  var st = State.createDefaultState(2026, 2); // 28 ngày
+  var st = State.createDefaultState(2026, 2);
   for (var i = 0; i < st.personnel.length; i++) {
     st.absences.push({
       id: 'z_' + i,
@@ -215,14 +208,13 @@ test('7. Zero-availability day edge case handled gracefully without NaN', functi
   assert(res.warnings.length >= 11);
 });
 
-// 8. Kiểm tra đổi ca 2 chiều (hợp lệ, vi phạm khu GĐ, nghỉ phép, ngoài thời gian gác, nghỉ qua đêm)
+// 8. Kiểm tra đổi ca 2 chiều
 test('8. Peer-to-peer swap validation catches all hard constraints', function () {
   var st = State.createDefaultState(2026, 11);
   st.absences.push({ id: 'ab_swap', memberId: 'p10', type: 'leave', startDate: '2026-11-04', endDate: '2026-11-04', note: '' });
-  st.personnel[10].dutyEndDate = '2026-11-03'; // p11 thôi gác sau 03/11
+  st.personnel[10].dutyEndDate = '2026-11-03';
 
   var entries = {};
-  // p01 (family_even) giữ Ca 1 ngày 2; p12 (standard) giữ Ca 5 (15:30-18:00) ngày 2 -> đổi sẽ vi phạm family_even cho p01
   entries[State.entryKey(2, 1)] = { day: 2, slotId: 1, memberId: 'p01', locked: false };
   entries[State.entryKey(2, 5)] = { day: 2, slotId: 5, memberId: 'p12', locked: false };
 
@@ -233,7 +225,6 @@ test('8. Peer-to-peer swap validation catches all hard constraints', function ()
   assert.strictEqual(swapFamily.valid, false);
   assert(swapFamily.allHardViolations.some(function (v) { return v.code === 'family_even'; }));
 
-  // p10 nghỉ phép ngày 4/11; đổi ca ngày 3/11 của p10 với ca ngày 4/11 của p12 -> vi phạm phép
   entries[State.entryKey(3, 1)] = { day: 3, slotId: 1, memberId: 'p10', locked: false };
   entries[State.entryKey(4, 1)] = { day: 4, slotId: 1, memberId: 'p12', locked: false };
   var swapLeave = Advisory.validateSwap({
@@ -243,7 +234,6 @@ test('8. Peer-to-peer swap validation catches all hard constraints', function ()
   assert.strictEqual(swapLeave.valid, false);
   assert(swapLeave.allHardViolations.some(function (v) { return v.code === 'leave'; }));
 
-  // Đổi hợp lệ giữa p12 (ngày 2, Ca 2) và p13 (ngày 10, Ca 2)
   entries[State.entryKey(2, 2)] = { day: 2, slotId: 2, memberId: 'p12', locked: false };
   entries[State.entryKey(10, 2)] = { day: 10, slotId: 2, memberId: 'p13', locked: false };
   var swapOk = Advisory.validateSwap({
@@ -257,7 +247,6 @@ test('8. Peer-to-peer swap validation catches all hard constraints', function ()
 test('9. Smart advisory ranks candidates with prorated deficit & Vietnamese rationale', function () {
   var st = State.createDefaultState(2026, 11);
   var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
-  // Rút p01 khỏi ca 1 ngày 10
   var k = State.entryKey(10, 1);
   var removedId = res.entries[k].memberId;
   res.entries[k].memberId = null;
@@ -320,6 +309,84 @@ test('11. Cumulative multi-month slot summary, CSV UTF-8 BOM & JSON round-trip',
   var parsed = Export.parseAndValidateImportJSON(JSON.stringify(st));
   assert.strictEqual(parsed.ok, true);
   assert.strictEqual(parsed.state.personnel.length, 13);
+});
+
+// 12. Tùy chỉnh thời gian các ca trực (bao gồm ca qua nửa đêm) & đồng bộ Scheduler
+test('12. Editable custom shift times including cross-midnight recalculation', function () {
+  var st = State.createDefaultState(2026, 11);
+  // Đổi Ca 8 thành 23:00 - 01:30 (2.5h) và kiểm tra từ chối thời lượng lỗi (>12h)
+  var badRes = State.updateCustomSlot(st.settings, 8, { startTime: '06:00', endTime: '20:00' });
+  assert.strictEqual(badRes.ok, false);
+
+  var okRes = State.updateCustomSlot(st.settings, 8, { startTime: '23:00', endTime: '01:30' });
+  assert.strictEqual(okRes.ok, true);
+  st.settings.customSlots = okRes.customSlots;
+
+  var slot8 = Scheduler.getSlotById(8, st);
+  assert.strictEqual(slot8.label, '23:00 - 01:30');
+  assert.strictEqual(slot8.hours, 2.5);
+  assert.strictEqual(slot8.startMin, 1380);
+  assert.strictEqual(slot8.endMin, 1530);
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+  // Tổng giờ ngày tăng thêm +1.0h (1.5h -> 2.5h) => 30 * 25.0 = 750h
+  assert.strictEqual(Math.round(res.stats.totalScheduledHours), 750);
+});
+
+// 13. Tương thích ngược dữ liệu cũ v1.0.0 chưa có customSlots
+test('13. Backward compatibility sanitizing legacy v1.0.0 state missing customSlots', function () {
+  var legacy = State.createDefaultState(2026, 11);
+  delete legacy.settings.customSlots;
+  var clean = State.sanitizeState(legacy);
+  assert(Array.isArray(clean.settings.customSlots));
+  assert.strictEqual(clean.settings.customSlots.length, 11);
+  assert.strictEqual(clean.settings.customSlots[0].label, '06:00 - 09:00');
+});
+
+// 14. Xuất CSV độc lập theo từng menu đều có UTF-8 BOM & đúng cấu trúc
+test('14. Independent per-menu CSV builders include UTF-8 BOM and expected sections', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.absences.push({ id: 'a_csv', memberId: 'p01', type: 'leave', startDate: '2026-11-02', endDate: '2026-11-03', note: 'Việc riêng' });
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  State.setMonthSchedule(st, 2026, 11, { entries: res.entries, generatedAt: '2026-11-01', warnings: [] });
+
+  var csvSch = Export.buildScheduleCSV({ state: st, year: 2026, month: 11, stats: res.stats });
+  var csvSlotM = Export.buildSlotComparisonCSV({ state: st, year: 2026, month: 11, stats: res.stats, scope: 'month' });
+  var csvSlotC = Export.buildSlotComparisonCSV({ state: st, year: 2026, month: 11, stats: res.stats, scope: 'cumulative' });
+  var csvFair = Export.buildFairnessCSV({ state: st, year: 2026, month: 11, stats: res.stats });
+  var csvPers = Export.buildPersonnelCSV(st);
+  var csvAbs = Export.buildAbsencesCSV(st);
+
+  var all = [csvSch, csvSlotM, csvSlotC, csvFair, csvPers, csvAbs];
+  for (var i = 0; i < all.length; i++) {
+    assert.strictEqual(all[i].charCodeAt(0), 0xFEFF);
+  }
+  assert(csvSch.indexOf('LỊCH GÁC THÁNG 11/2026') !== -1);
+  assert(csvSlotC.indexOf('Tích lũy') !== -1);
+  assert(csvFair.indexOf('BẢNG ĐỊNH MỨC QUY ĐỔI') !== -1);
+  assert(csvPers.indexOf('id,name,group,dutyStartDate,dutyEndDate,note') !== -1);
+  assert(csvAbs.indexOf('Việc riêng') !== -1);
+});
+
+// 15. Nhập CSV quân nhân mass edit (cập nhật theo id, thêm mới, alias tiếng Việt, ngày DD/MM/YYYY, dấu phẩy trong ngoặc kép)
+test('15. Personnel CSV mass-edit import updates existing IDs and adds new profiles safely', function () {
+  var st = State.createDefaultState(2026, 11);
+  var csvInput = '\uFEFFid,name,group,dutyStartDate,dutyEndDate,note\r\n'
+    + 'p01,"Nguyễn Văn An (Sửa)",family_even,01/11/2026,20/11/2026,"Ghi chú, có dấu phẩy"\r\n'
+    + ',Trần Mới Bổ Sung,GĐ Chẵn,15/11/2026,,Tân binh\r\n';
+
+  var parsed = Export.parsePersonnelCSV(csvInput, st.personnel);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.updatedCount, 1);
+  assert.strictEqual(parsed.addedCount, 1);
+  assert.strictEqual(parsed.personnel.length, 14);
+  assert.strictEqual(parsed.personnel[0].name, 'Nguyễn Văn An (Sửa)');
+  assert.strictEqual(parsed.personnel[0].dutyStartDate, '2026-11-01');
+  assert.strictEqual(parsed.personnel[0].dutyEndDate, '2026-11-20');
+  assert.strictEqual(parsed.personnel[0].note, 'Ghi chú, có dấu phẩy');
+  assert.strictEqual(parsed.personnel[13].group, 'family_even');
+  assert.strictEqual(parsed.personnel[13].dutyStartDate, '2026-11-15');
 });
 
 console.log('\n--- KẾT QUẢ KIỂM THỬ: ' + passed + ' PASS / ' + failed + ' FAIL ---');

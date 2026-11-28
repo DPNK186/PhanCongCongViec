@@ -1,7 +1,7 @@
 /**
  * scheduler.js
  * Thuật toán lập lịch, kiểm tra ràng buộc cứng/mềm, tính định mức công bằng quy đổi
- * (hỗ trợ quân số mở với ngày bắt đầu/kết thúc gác, nghỉ phép/công tác)
+ * (hỗ trợ quân số mở, tùy chỉnh giờ từng ca trực, nghỉ phép/công tác)
  * và bảng tổng hợp theo từng khung giờ × từng quân nhân.
  */
 (function (root, factory) {
@@ -14,16 +14,26 @@
 })(typeof self !== 'undefined' ? self : this, function (Constants, State) {
   'use strict';
 
-  var SLOT_BY_ID = {};
-  for (var i = 0; i < Constants.TIME_SLOTS.length; i++) {
-    SLOT_BY_ID[Constants.TIME_SLOTS[i].id] = Constants.TIME_SLOTS[i];
+  function getAllSlots(stateOrSlots) {
+    if (Array.isArray(stateOrSlots) && stateOrSlots.length > 0) {
+      return stateOrSlots;
+    }
+    if (stateOrSlots && stateOrSlots.settings && Array.isArray(stateOrSlots.settings.customSlots) && stateOrSlots.settings.customSlots.length > 0) {
+      return stateOrSlots.settings.customSlots;
+    }
+    return Constants.TIME_SLOTS;
   }
 
-  function getSlotById(slotId) {
-    return SLOT_BY_ID[slotId] || null;
+  function getSlotById(slotId, stateOrSlots) {
+    var slots = getAllSlots(stateOrSlots);
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].id === slotId) return slots[i];
+    }
+    return null;
   }
 
-  function getActiveSlots(activeSlotIds) {
+  function getActiveSlots(activeSlotIds, stateOrSlots) {
+    var allSlots = getAllSlots(stateOrSlots);
     var idSet = {};
     var ids = Array.isArray(activeSlotIds) && activeSlotIds.length > 0
       ? activeSlotIds
@@ -32,17 +42,14 @@
       idSet[ids[j]] = true;
     }
     var list = [];
-    for (var k = 0; k < Constants.TIME_SLOTS.length; k++) {
-      if (idSet[Constants.TIME_SLOTS[k].id]) {
-        list.push(Constants.TIME_SLOTS[k]);
+    for (var k = 0; k < allSlots.length; k++) {
+      if (idSet[allSlots[k].id]) {
+        list.push(allSlots[k]);
       }
     }
     return list;
   }
 
-  /**
-   * Mốc thời gian tuyệt đối theo phút kể từ 00:00 ngày 1 của tháng.
-   */
   function getAbsInterval(day, slot) {
     var base = (day - 1) * 1440;
     return {
@@ -51,9 +58,6 @@
     };
   }
 
-  /**
-   * Khoảng nghỉ tính bằng phút giữa 2 ca bất kỳ trong tháng (trả về < 0 nếu giao nhau).
-   */
   function getGapMinutes(dayA, slotA, dayB, slotB) {
     var a = getAbsInterval(dayA, slotA);
     var b = getAbsInterval(dayB, slotB);
@@ -70,10 +74,6 @@
     return false;
   }
 
-  /**
-   * Kiểm tra toàn bộ ràng buộc cứng & cảnh báo mềm khi phân công member vào (day, slot).
-   * memberSlots: mảng các ca hiện có của member [{ day, slot }] (đã loại trừ ô đang xét).
-   */
   function checkHardConstraints(params) {
     var member = params.member;
     var day = params.day;
@@ -94,7 +94,6 @@
 
     var dateStr = State.formatDateISO(year, month, day);
 
-    // 1. Thời gian thực hiện gác [dutyStartDate, dutyEndDate]
     var dutyStatus = State.getMemberDutyStatusOnDate(member, dateStr);
     if (!dutyStatus.inRoster) {
       if (dutyStatus.reason === 'before_start') {
@@ -110,7 +109,6 @@
       }
     }
 
-    // 2. Nghỉ phép / Công tác
     var ab = State.getMemberAbsenceOnDate(absences, member.id, dateStr);
     if (ab) {
       hardViolations.push({
@@ -119,22 +117,20 @@
       });
     }
 
-    // 3. Quy định khu gia đình ngày chẵn / lẻ cho khung 15:30 - 21:30
     if (slot.isFamilyRestWindow) {
       if (member.group === 'family_even' && day % 2 === 0) {
         hardViolations.push({
           code: 'family_even',
-          label: 'Miễn trực khu gia đình ngày chẵn (15:30–21:30)'
+          label: 'Miễn trực khu gia đình ngày chẵn (' + slot.label + ')'
         });
       } else if (member.group === 'family_odd' && day % 2 !== 0) {
         hardViolations.push({
           code: 'family_odd',
-          label: 'Miễn trực khu gia đình ngày lẻ (15:30–21:30)'
+          label: 'Miễn trực khu gia đình ngày lẻ (' + slot.label + ')'
         });
       }
     }
 
-    // 4. Trùng giờ & Khoảng nghỉ tối thiểu (tính chính xác cả qua nửa đêm)
     var minGapMinutes = Infinity;
     var sameDayCount = 0;
     var hasOverlap = false;
@@ -198,9 +194,6 @@
     };
   }
 
-  /**
-   * Tính toán đầy đủ thống kê công bằng & bảng phân bổ theo từng khung giờ trong tháng.
-   */
   function computeFairnessStats(params) {
     var state = params.state;
     var year = params.year;
@@ -213,7 +206,8 @@
     var personnel = state.personnel || [];
     var absences = state.absences || [];
     var settings = state.settings || Constants.DEFAULT_SETTINGS;
-    var activeSlots = getActiveSlots(settings.activeSlotIds);
+    var allSlots = getAllSlots(state);
+    var activeSlots = getActiveSlots(settings.activeSlotIds, allSlots);
     var activeSlotIdSet = {};
     for (var s = 0; s < activeSlots.length; s++) {
       activeSlotIdSet[activeSlots[s].id] = true;
@@ -222,7 +216,6 @@
     var daysInMonth = State.getDaysInMonth(year, month);
     var availability = State.getMonthAvailabilitySummary(personnel, absences, year, month);
 
-    // Đếm tổng định mức ca & giờ của tháng theo cấu hình ca hoạt động
     var totalScheduledSlots = daysInMonth * activeSlots.length;
     var totalScheduledHours = 0;
     var totalDaySlots = 0;
@@ -237,7 +230,6 @@
       else totalNightSlots += daysInMonth;
     }
 
-    // Tổng ngày khả dụng toàn đơn vị và ngày hợp lệ ca chiều/tối (15:30-21:30)
     var totalActiveDays = 0;
     var totalEligibleEveningDays = 0;
     var eligibleEveningDaysByMember = {};
@@ -258,7 +250,6 @@
       totalEligibleEveningDays += eveDays;
     }
 
-    // Khởi tạo cấu trúc thống kê từng quân nhân
     var memberMap = {};
     var membersList = [];
     for (var p = 0; p < personnel.length; p++) {
@@ -271,8 +262,8 @@
 
       var bySlot = {};
       var targetBySlot = {};
-      for (var k = 0; k < Constants.TIME_SLOTS.length; k++) {
-        var tSlot = Constants.TIME_SLOTS[k];
+      for (var k = 0; k < allSlots.length; k++) {
+        var tSlot = allSlots[k];
         bySlot[tSlot.id] = { count: 0, hours: 0, days: [] };
         if (activeSlotIdSet[tSlot.id]) {
           targetBySlot[tSlot.id] = tSlot.isFamilyRestWindow
@@ -319,7 +310,6 @@
       membersList.push(item);
     }
 
-    // Tổng hợp thực tế từ entries trong tháng
     var assignedCount = 0;
     var unassignedCount = 0;
     var warningCount = 0;
@@ -357,7 +347,6 @@
       }
     }
 
-    // Tính chênh lệch và chỉ số công bằng trên nhóm quân nhân có ngày hoạt động > 0
     var activeMembers = [];
     var sumSqShifts = 0;
     var sumSqHours = 0;
@@ -386,10 +375,9 @@
       ? Math.max(0, Math.min(100, Math.round((100 - stdDevShifts * 15 - maxAbsDeltaShifts * 3) * 10) / 10))
       : 100;
 
-    // Thống kê theo từng cột khung giờ (Avg, Min, Max trên quân nhân hoạt động)
     var slotStats = {};
-    for (var si = 0; si < Constants.TIME_SLOTS.length; si++) {
-      var slotDef = Constants.TIME_SLOTS[si];
+    for (var si = 0; si < allSlots.length; si++) {
+      var slotDef = allSlots[si];
       var totalSlotCount = 0;
       var totalSlotHours = 0;
       var minC = Infinity;
@@ -420,6 +408,7 @@
       year: year,
       month: month,
       daysInMonth: daysInMonth,
+      allSlots: allSlots,
       activeSlots: activeSlots,
       totalScheduledSlots: totalScheduledSlots,
       totalScheduledHours: totalScheduledHours,
@@ -440,9 +429,6 @@
     };
   }
 
-  /**
-   * Tổng hợp tích lũy các ca đã gác theo từng khung giờ × từng quân nhân qua nhiều tháng đã lưu.
-   */
   function computeCumulativeSlotSummary(state, monthKeys) {
     var keys = Array.isArray(monthKeys) && monthKeys.length > 0
       ? monthKeys.slice()
@@ -453,6 +439,7 @@
       keys.sort();
     }
 
+    var allSlots = getAllSlots(state);
     var personnel = state.personnel || [];
     var aggMap = {};
     var aggList = [];
@@ -460,8 +447,8 @@
     for (var i = 0; i < personnel.length; i++) {
       var m = personnel[i];
       var bySlot = {};
-      for (var s = 0; s < Constants.TIME_SLOTS.length; s++) {
-        bySlot[Constants.TIME_SLOTS[s].id] = { count: 0, hours: 0, dates: [] };
+      for (var s = 0; s < allSlots.length; s++) {
+        bySlot[allSlots[s].id] = { count: 0, hours: 0, dates: [] };
       }
       var row = {
         member: m,
@@ -513,8 +500,8 @@
         targetRow.actualEvening += ms.actualEvening;
         targetRow.actualNight += ms.actualNight;
 
-        for (var sl = 0; sl < Constants.TIME_SLOTS.length; sl++) {
-          var sid = Constants.TIME_SLOTS[sl].id;
+        for (var sl = 0; sl < allSlots.length; sl++) {
+          var sid = allSlots[sl].id;
           targetRow.bySlot[sid].count += ms.bySlot[sid].count;
           targetRow.bySlot[sid].hours += ms.bySlot[sid].hours;
           var dList = ms.bySlot[sid].days;
@@ -534,8 +521,8 @@
     }
 
     var slotStats = {};
-    for (var sIdx = 0; sIdx < Constants.TIME_SLOTS.length; sIdx++) {
-      var sDef = Constants.TIME_SLOTS[sIdx];
+    for (var sIdx = 0; sIdx < allSlots.length; sIdx++) {
+      var sDef = allSlots[sIdx];
       var sumC = 0;
       var sumH = 0;
       var minC = Infinity;
@@ -582,7 +569,6 @@
     };
   }
 
-  // Trọng số hàm mục tiêu công bằng
   var W_TOTAL = 28;
   var W_MAX   = 16;
   var W_HOURS = 8;
@@ -611,7 +597,6 @@
       cost += W_SLOT * dSlot * dSlot;
     }
 
-    // Phạt mệt mỏi trên chuỗi ca đã sắp thứ tự thời gian của quân nhân
     var list = tracker.shifts;
     list.sort(function (a, b) {
       if (a.day !== b.day) return a.day - b.day;
@@ -674,11 +659,6 @@
     return W_MAX * maxAbs * maxAbs;
   }
 
-  /**
-   * Sinh lịch tối ưu cho tháng (year, month).
-   * - fromDay: mặc định 1; khi cân bằng lại các ca sau thì truyền D + 1 để giữ nguyên ngày 1..D.
-   * - keepLocked: giữ các ô đã khóa tay (locked === true) nếu quân nhân vẫn tồn tại.
-   */
   function generateSchedule(params) {
     var state = params.state;
     var year = params.year;
@@ -692,10 +672,10 @@
     var absences = state.absences || [];
     var settings = state.settings || Constants.DEFAULT_SETTINGS;
     var minRestHours = typeof settings.minRestHours === 'number' ? settings.minRestHours : 4;
-    var activeSlots = getActiveSlots(settings.activeSlotIds);
+    var allSlots = getAllSlots(state);
+    var activeSlots = getActiveSlots(settings.activeSlotIds, allSlots);
     var daysInMonth = State.getDaysInMonth(year, month);
 
-    // Tính định mức chuẩn ban đầu (dùng chung công thức công bằng)
     var baseStats = computeFairnessStats({
       state: state,
       year: year,
@@ -712,8 +692,8 @@
       memberById[m.id] = m;
       var ms = baseStats.memberMap[m.id];
       var slotCounts = {};
-      for (var s = 0; s < Constants.TIME_SLOTS.length; s++) {
-        slotCounts[Constants.TIME_SLOTS[s].id] = 0;
+      for (var s = 0; s < allSlots.length; s++) {
+        slotCounts[allSlots[s].id] = 0;
       }
       var tr = {
         member: m,
@@ -742,14 +722,12 @@
     var mutableCells = [];
     var warnings = [];
 
-    // Thứ tự ưu tiên ca trong ngày: ràng buộc khu GĐ (evening) -> đêm (night) -> ngày (day)
     var orderedSlots = activeSlots.slice().sort(function (a, b) {
       var rank = { evening: 0, night: 1, day: 2 };
       if (rank[a.category] !== rank[b.category]) return rank[a.category] - rank[b.category];
       return a.startMin - b.startMin;
     });
 
-    // Bước 0: Ghi nhận các ô cố định (ngày < fromDay hoặc ô đã khóa tay)
     for (var day = 1; day <= daysInMonth; day++) {
       for (var sIdx = 0; sIdx < orderedSlots.length; sIdx++) {
         var slot = orderedSlots[sIdx];
@@ -775,7 +753,6 @@
           };
           addShiftToTracker(trackers[prevEnt.memberId], day, slot, prevEnt.relaxedRest);
         } else if (day < fromDay) {
-          // Ô trống trước fromDay giữ nguyên trống
           newEntries[key] = {
             day: day,
             slotId: slot.id,
@@ -791,19 +768,16 @@
       }
     }
 
-    // Tính individualCost ban đầu
     for (var t = 0; t < trackersList.length; t++) {
       trackersList[t].individualCost = computeSingleMemberCost(trackersList[t], activeSlots);
     }
 
-    // Bước 1: Greedy Cost-Minimizing Construction cho các ô mutableCells
     for (var cIdx = 0; cIdx < mutableCells.length; cIdx++) {
       var cell = mutableCells[cIdx];
       var bestMemberId = null;
       var bestDelta = Infinity;
       var bestRelaxed = false;
 
-      // Đánh giá ứng viên đạt chuẩn 100% ràng buộc cứng
       for (var pIdx = 0; pIdx < personnel.length; pIdx++) {
         var cand = personnel[pIdx];
         var tr = trackers[cand.id];
@@ -832,7 +806,6 @@
         }
       }
 
-      // Dự phòng nếu thiếu quân số nghiêm trọng: chỉ nới lỏng ngưỡng giờ nghỉ, vẫn giữ cứng phép/công tác/GĐ/trùng giờ
       if (!bestMemberId) {
         var bestFallbackGap = -1;
         var bestFallbackDelta = Infinity;
@@ -898,7 +871,6 @@
       }
     }
 
-    // Bước 2: Local Search tinh chỉnh (chỉ tác động trên mutableCells đã có người)
     var rng = createRng(seed);
     var assignedMutable = [];
     for (var mc = 0; mc < mutableCells.length; mc++) {
@@ -913,7 +885,6 @@
 
       for (var it = 0; it < iterations; it++) {
         if (rng() < 0.45) {
-          // Move A: Đổi người giữ 1 ca (reassignment)
           var cPick = assignedMutable[Math.floor(rng() * assignedMutable.length)];
           var entA = newEntries[cPick.key];
           var oldId = entA.memberId;
@@ -955,7 +926,6 @@
             addShiftToTracker(trOld, cPick.day, cPick.slot, entA.relaxedRest);
           }
         } else {
-          // Move B: Hoán đổi 2 ca giữa 2 người khác nhau
           var cell1 = assignedMutable[Math.floor(rng() * assignedMutable.length)];
           var cell2 = assignedMutable[Math.floor(rng() * assignedMutable.length)];
           if (cell1.key === cell2.key) continue;
@@ -973,7 +943,6 @@
           var oldRelaxed1 = e1.relaxedRest;
           var oldRelaxed2 = e2.relaxedRest;
 
-          // Tạm rút 2 ca ra trước khi kiểm tra chéo
           removeShiftFromTracker(tr1, cell1.day, cell1.slot);
           removeShiftFromTracker(tr2, cell2.day, cell2.slot);
 
@@ -1044,6 +1013,7 @@
   }
 
   return {
+    getAllSlots: getAllSlots,
     getSlotById: getSlotById,
     getActiveSlots: getActiveSlots,
     getAbsInterval: getAbsInterval,

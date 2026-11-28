@@ -2,19 +2,35 @@
 <html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Điều Phối Ca Trực Thông Minh — Cắt Gác Công Bằng</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Lịch Gác — Điều Phối Ca Trực Thông Minh (ĐPNE03)</title>
+  <meta name="description" content="Ứng dụng cắt gác & điều phối ca trực thông minh, công bằng, chạy offline-first cho đơn vị.">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Lịch Gác">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <!-- PWA AUTO-UPDATE BANNER (tự reload sau 3 giây khi có bản mới) -->
+  <div id="pwa-update-banner" class="pwa-update-banner hidden" role="alert"></div>
+
   <div class="app-shell">
+    <!-- PWA INSTALL / SAVE PAGE BANNER (iOS / Android) -->
+    <div id="pwa-install-banner" class="pwa-install-banner hidden" role="region" aria-label="Cài đặt ứng dụng"></div>
+
     <!-- TOP CONTROL BAR -->
     <header class="topbar">
       <div class="topbar-brand">
-        <div class="brand-badge" aria-hidden="true">CG</div>
+        <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
         <div>
-          <h1 class="brand-title">Điều Phối Ca Trực Thông Minh</h1>
-          <p class="brand-subtitle">Cắt gác công bằng · Khu gia đình chẵn/lẻ · Quân số mở · Offline-First</p>
+          <h1 class="brand-title">Lịch Gác — Điều Phối Ca Trực</h1>
+          <p class="brand-subtitle">Cắt gác công bằng · Khu gia đình chẵn/lẻ · v1.1.0 · ĐPNE03</p>
         </div>
       </div>
 
@@ -41,7 +57,7 @@
         </div>
 
         <div class="btn-group">
-          <button type="button" class="btn btn-secondary" id="btn-export-csv" title="Xuất báo cáo Excel (CSV UTF-8)">Xuất CSV</button>
+          <button type="button" class="btn btn-secondary" id="btn-export-csv" title="Xuất báo cáo tổng hợp Excel (CSV UTF-8)">CSV Tổng hợp</button>
           <button type="button" class="btn btn-secondary" id="btn-export-json" title="Sao lưu toàn bộ dữ liệu ra file JSON">Sao lưu JSON</button>
           <button type="button" class="btn btn-secondary" id="btn-import-json" title="Khôi phục dữ liệu từ file JSON">Nhập JSON</button>
           <input type="file" id="input-import-file" accept=".json,application/json" hidden>
@@ -54,16 +70,23 @@
     <!-- KPI STRIP -->
     <section id="kpi-strip" class="kpi-strip" aria-label="Chỉ số tổng quan"></section>
 
-    <!-- NAVIGATION TABS -->
-    <nav id="tab-buttons" class="tabs-bar" role="tablist">
+    <!-- ADAPTIVE NAVIGATION BAR (Sticky Top on Desktop/Landscape · Fixed Bottom on Mobile/Portrait) -->
+    <nav id="tab-buttons" class="tabs-bar" role="tablist" aria-label="Điều hướng chính">
       <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true">
-        1. Lịch trực tháng
+        <span class="tab-icon" aria-hidden="true">&#128197;</span>
+        <span class="tab-label">1. Lịch gác</span>
       </button>
       <button type="button" class="tab-btn" data-tab="fairness" role="tab" aria-selected="false">
-        2. Bảng Công bằng &amp; So sánh theo giờ
+        <span class="tab-icon" aria-hidden="true">&#128202;</span>
+        <span class="tab-label">2. Tổng hợp</span>
       </button>
       <button type="button" class="tab-btn" data-tab="personnel" role="tab" aria-selected="false">
-        3. Quân số, Phép/Công tác &amp; Cấu hình ca
+        <span class="tab-icon" aria-hidden="true">&#9881;</span>
+        <span class="tab-label">3. Quản lý</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="about" role="tab" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">&#8505;</span>
+        <span class="tab-label">4. Thông tin</span>
       </button>
     </nav>
 
@@ -81,15 +104,18 @@
               <span>Nhóm ca:</span>
               <select id="filter-category" class="control-select">
                 <option value="all">Tất cả khung giờ</option>
-                <option value="day">Ban ngày (06:00–15:30)</option>
-                <option value="evening">Chiều - Tối (15:30–21:30)</option>
-                <option value="night">Ban đêm (21:30–06:00)</option>
+                <option value="day">Ban ngày</option>
+                <option value="evening">Chiều - Tối</option>
+                <option value="night">Ban đêm</option>
               </select>
             </label>
           </div>
           <div class="toolbar-right">
             <button type="button" class="btn btn-outline" id="btn-swap-mode">
               Đổi ca trực tiếp (2 click)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-schedule-csv" title="Xuất riêng bảng lịch gác tháng ra CSV">
+              Xuất CSV lịch gác
             </button>
             <button type="button" class="btn btn-danger-outline" id="btn-clear-schedule">
               Xóa lịch chưa khóa
@@ -106,8 +132,8 @@
           <span class="legend-item"><i class="dot dot-day"></i> Ban ngày</span>
           <span class="legend-item"><i class="dot dot-evening"></i> Chiều–Tối (Khung miễn Khu GĐ)</span>
           <span class="legend-item"><i class="dot dot-night"></i> Ban đêm</span>
-          <span class="legend-item"><span class="badge badge-even">GĐ Chẵn</span> Miễn 15:30–21:30 ngày chẵn</span>
-          <span class="legend-item"><span class="badge badge-odd">GĐ Lẻ</span> Miễn 15:30–21:30 ngày lẻ</span>
+          <span class="legend-item"><span class="badge badge-even">GĐ Chẵn</span> Miễn ca tối ngày chẵn</span>
+          <span class="legend-item"><span class="badge badge-odd">GĐ Lẻ</span> Miễn ca tối ngày lẻ</span>
           <span class="legend-item"><span class="tag-lock">&#128274;</span> Đã khóa tay</span>
           <span class="legend-item"><span class="tag-warn">&#9888;</span> Ghi đè / Nghỉ ngắn</span>
           <span class="legend-tip">Mẹo: Bấm vào bất kỳ ô ca trực nào để xem chi tiết, báo bận đột xuất &amp; nhận gợi ý thay người.</span>
@@ -122,7 +148,7 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Bảng Tổng Hợp Các Ca Đã Gác Theo Khung Giờ &amp; Quân Nhân</h2>
-              <p class="card-desc">Đối chiếu trực diện số lần và số giờ trực tại từng khung giờ (đặc biệt các khung đêm khuya 01:00–04:00) để đảm bảo minh bạch, công bằng, tránh hơn thua.</p>
+              <p class="card-desc">Đối chiếu trực diện số lần và số giờ trực tại từng khung giờ (đặc biệt các khung đêm khuya) để đảm bảo minh bạch, công bằng, tránh hơn thua.</p>
             </div>
             <div class="toolbar-right">
               <div class="segmented" role="group" aria-label="Phạm vi thống kê">
@@ -134,6 +160,7 @@
                 <button type="button" class="seg-btn" data-slot-metric="count">Chỉ số ca</button>
                 <button type="button" class="seg-btn" data-slot-metric="hours">Chỉ số giờ</button>
               </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-export-slots-csv">Xuất CSV khung giờ</button>
             </div>
           </div>
           <div id="slot-comparison-meta" class="meta-note"></div>
@@ -146,6 +173,9 @@
               <h2 class="card-title">Bảng Định Mức Quy Đổi &amp; Chênh Lệch Công Bằng Tháng</h2>
               <p class="card-desc">Định mức được quy đổi theo tỷ lệ ngày khả dụng thực tế. Ngày <strong>Nghỉ phép</strong>, <strong>Công tác</strong> và thời gian <strong>Chưa bắt đầu / Đã thôi gác</strong> được trừ hoàn toàn, <strong>không bị tính thiếu ca</strong>.</p>
             </div>
+            <div class="toolbar-right">
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-export-fairness-csv">Xuất CSV định mức</button>
+            </div>
           </div>
           <div id="fairness-table-container" class="table-scroll-wrap"></div>
 
@@ -156,7 +186,7 @@
               <code>ActiveDays_i = RosterDays_i - (LeaveDays_i + DutyDays_i)</code>, trong đó <code>RosterDays_i</code> là số ngày trong tháng nằm trong khoảng <code>[Ngày bắt đầu gác, Ngày kết thúc gác]</code>.</p>
               <p><strong>2. Định mức quy đổi công bằng:</strong>
               <code>TargetShifts_i = TổngCaTháng × (ActiveDays_i / TổngActiveDaysToànĐơnVị)</code>.
-              Với Ca 5 &amp; Ca 6 (15:30–21:30), định mức được chuẩn hóa riêng theo số ngày không vướng lịch nghỉ khu gia đình của từng người.</p>
+              Với các ca gắn cờ <em>Miễn Khu GĐ</em>, định mức được chuẩn hóa riêng theo số ngày không vướng lịch nghỉ khu gia đình của từng người.</p>
               <p><strong>3. Điểm ưu tiên gợi ý thay ca đột xuất:</strong> Kết hợp độ thiếu hụt định mức tổng <code>(TargetShifts - ActualShifts)</code>, độ thiếu hụt giờ trực, độ thiếu hụt tại đúng khung giờ đang khuyết, tải ca đêm và khoảng nghỉ dài nhất với ca liền kề, đồng thời loại bỏ hoàn toàn ứng viên vi phạm ràng buộc cứng.</p>
             </div>
           </details>
@@ -171,10 +201,13 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Quản Lý Quân Số Mở &amp; Thời Gian Thực Hiện Gác</h2>
-                <p class="card-desc">Thêm hoặc bớt quân nhân linh hoạt. Khuyến nghị dùng <strong>Ngày bắt đầu / Ngày kết thúc gác</strong> khi có người mới nhận công tác hoặc thôi gác giữa tháng để giữ nguyên lịch sử các tháng trước.</p>
+                <p class="card-desc">Thêm hoặc bớt quân nhân linh hoạt. Có thể xuất CSV danh sách quân nhân để chỉnh sửa hàng loạt trên Excel rồi nhập lại nhanh chóng.</p>
               </div>
               <div class="toolbar-right">
                 <div id="roster-summary-badges" class="badge-row"></div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-personnel-csv">Xuất CSV quân nhân</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-import-personnel-csv">Nhập CSV quân nhân</button>
+                <input type="file" id="input-import-personnel-csv" accept=".csv,text/csv" hidden>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-default-roster">Khôi phục 13 người mặc định</button>
               </div>
             </div>
@@ -218,6 +251,9 @@
               <div>
                 <h2 class="card-title">Quản Lý Nghỉ Phép &amp; Công Tác</h2>
                 <p class="card-desc">Không xếp ca trong các ngày nghỉ và tự động miễn trừ khi tính định mức.</p>
+              </div>
+              <div class="toolbar-right">
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-export-absences-csv">Xuất CSV nghỉ phép</button>
               </div>
             </div>
 
@@ -265,21 +301,22 @@
             <div id="absence-list-container" class="absence-list"></div>
           </div>
 
-          <!-- SHIFT CONFIGURATION -->
+          <!-- SHIFT CONFIGURATION & EDITABLE TIMES -->
           <div class="card">
             <div class="card-header">
               <div>
                 <h2 class="card-title">Cấu Hình Ca Trực &amp; Thời Gian Nghỉ</h2>
-                <p class="card-desc">Bật đủ 11 ca/ngày (phủ 24/24) hoặc chuyển nhanh sang chế độ 6 ca/ngày hay tập khung giờ tùy chọn.</p>
+                <p class="card-desc">Bật/tắt các ca hoạt động và chỉnh trực tiếp giờ bắt đầu, kết thúc, phân loại hoặc miễn Khu GĐ cho từng ca.</p>
               </div>
             </div>
 
             <div class="preset-row">
-              <button type="button" class="btn btn-secondary" id="btn-preset-11">Mặc định 11 ca/ngày (24/24)</button>
-              <button type="button" class="btn btn-secondary" id="btn-preset-6">Chế độ 6 ca/ngày</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-11">11 ca/ngày (24/24)</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-6">Chế độ 6 ca/ngày</button>
+              <button type="button" class="btn btn-sm btn-outline" id="btn-reset-default-slots">Khôi phục giờ ca mặc định</button>
             </div>
 
-            <div id="slot-checkboxes-container" class="slot-checklist"></div>
+            <div id="slot-checkboxes-container" class="slot-editor-list"></div>
 
             <div class="settings-divider"></div>
             <div class="form-row-2">
@@ -301,6 +338,11 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB 4: ABOUT AUTHOR & VERSION -->
+      <section id="panel-about" class="tab-panel">
+        <div id="about-panel-content"></div>
+      </section>
     </main>
   </div>
 
@@ -318,13 +360,14 @@
   <!-- TOAST CONTAINER -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- SCRIPTS IN DEPENDENCY ORDER (100% file:// & GitHub Pages compatible) -->
+  <!-- SCRIPTS IN DEPENDENCY ORDER (100% file://, GitHub Pages & PWA compatible) -->
   <script src="js/constants.js"></script>
   <script src="js/state.js"></script>
   <script src="js/scheduler.js"></script>
   <script src="js/advisory.js"></script>
   <script src="js/export.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/pwa.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

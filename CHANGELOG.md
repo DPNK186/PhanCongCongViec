@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.0] - 2026-11-28
+
+### Tính năng mới & Cải tiến UI/UX
+- **Sửa lỗi Mobile UI/UX:** Chuyển màu nền header các nhóm ca sang màu đặc 100% (opaque solid) kết hợp phân tầng `z-index` chuẩn chống overlap khi cuộn; sửa triệt để lỗi tràn ngang tại Menu `3. Quản lý` trên màn hình nhỏ.
+- **Điều hướng thích ứng:** Rút gọn 4 nút (`1. Lịch gác`, `2. Tổng hợp`, `3. Quản lý`, `4. Thông tin`); ghim cố định ở đầu trang (`sticky top`) trên Desktop/Landscape và cố định dưới đáy (`fixed bottom`) trên Mobile/Portrait.
+- **PWA & Bộ icon đồng bộ (`Lịch Gác` / `ĐPNE03`):** Bổ sung `manifest.json`, `sw.js`, `js/pwa.js` và bộ icon `assets/` (`icon.svg`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`), banner thông báo tự động tải lại sau 3 giây khi có bản cập nhật mới, cùng banner gợi ý Lưu trang trên iOS Safari và Lưu ứng dụng trên Android.
+- **Xuất/Nhập CSV độc lập từng menu:** Thêm nút xuất CSV riêng cho từng phân hệ (Lịch gác, Tổng hợp theo khung giờ, Định mức công bằng, Quân nhân, Nghỉ phép) và tính năng **Nhập CSV quân nhân** phục vụ sửa hàng loạt trên Excel.
+- **Tùy chỉnh giờ các ca trực:** Cho phép sửa trực tiếp giờ bắt đầu/kết thúc, phân loại và cờ miễn Khu GĐ cho từng ca (`customSlots`), đồng bộ toán học qua nửa đêm và tương thích ngược dữ liệu `v1.0.0`.
+- **Thông tin & Tài liệu:** Thêm Tab `4. Thông tin` (Tác giả `ĐPNE03`, phiên bản `v1.1.0`), tài liệu hướng dẫn `GEMINI.md` cho AI agent, thư mục `docs/` (`ARCHITECTURE.md`, `USER_GUIDE.md`) và mở rộng bộ kiểm thử `tests/verify.js` (15/15 PASS).
+
 ## [1.0.0] - 2026-11-28
 
 ### Tính năng mới

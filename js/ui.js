@@ -2,7 +2,7 @@
  * ui.js
  * Kết xuất toàn bộ giao diện động: KPI, Ma trận lịch trực tháng,
  * Bảng tổng hợp các ca theo từng khung giờ × người, Bảng định mức công bằng,
- * Quản lý quân số mở / phép / cấu hình ca và các Modal tương tác.
+ * Quản lý quân số mở / phép / chỉnh sửa giờ từng ca và Tab Thông tin ĐPNE03.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -123,7 +123,7 @@
       + '<div class="kpi-card">'
       + '  <div class="kpi-label">Tỷ lệ phủ ca</div>'
       + '  <div class="kpi-value ' + covClass + '">' + stats.assignedCount + '/' + stats.totalScheduledSlots + '</div>'
-      + '  <div class="kpi-sub">' + stats.coveragePercent + '% đã phân công (' + stats.totalScheduledHours.toFixed(0) + 'h)</div>'
+      + '  <div class="kpi-sub">' + stats.coveragePercent + '% đã phân công (' + stats.totalScheduledHours.toFixed(1) + 'h)</div>'
       + '</div>'
       + '<div class="kpi-card">'
       + '  <div class="kpi-label">Chỉ số công bằng</div>'
@@ -148,7 +148,6 @@
     var container = document.getElementById('schedule-matrix-container');
     if (!container) return;
 
-    // Cập nhật select tô sáng quân nhân
     var hlSel = document.getElementById('filter-member-highlight');
     if (hlSel) {
       var prevHl = uiState.highlightMemberId || '';
@@ -161,7 +160,6 @@
       hlSel.innerHTML = hlHtml;
     }
 
-    // Banner & button chế độ đổi ca
     var swapBtn = document.getElementById('btn-swap-mode');
     var swapBanner = document.getElementById('swap-banner');
     var swapBannerText = document.getElementById('swap-banner-text');
@@ -173,7 +171,7 @@
       if (uiState.swapMode) {
         swapBanner.classList.remove('hidden');
         if (uiState.swapSourceCell) {
-          var srcSlot = Scheduler.getSlotById(uiState.swapSourceCell.slotId);
+          var srcSlot = Scheduler.getSlotById(uiState.swapSourceCell.slotId, state);
           var srcEnt = State.getMonthSchedule(state, stats.year, stats.month).entries[
             State.entryKey(uiState.swapSourceCell.day, uiState.swapSourceCell.slotId)
           ];
@@ -266,7 +264,6 @@
         html += '</td>';
       }
 
-      // Cột tổng hợp người nghỉ phép / công tác / ngoài lịch gác trong ngày
       var leaveNames = [];
       var dutyNames = [];
       var inactiveNames = [];
@@ -295,9 +292,6 @@
     container.innerHTML = html;
   }
 
-  /**
-   * Bảng tổng hợp các ca đã gác theo từng khung giờ × từng quân nhân (so sánh trực diện, tránh hơn thua).
-   */
   function renderSlotComparison(ctx, stats) {
     var state = ctx.state;
     var uiState = ctx.uiState;
@@ -308,7 +302,6 @@
     var scope = uiState.slotScope || 'month';
     var metric = uiState.slotMetric || 'both';
 
-    // Cập nhật trạng thái nút segmented
     var scopeBtns = document.querySelectorAll('[data-slot-scope]');
     for (var sb = 0; sb < scopeBtns.length; sb++) {
       scopeBtns[sb].classList.toggle('active', scopeBtns[sb].getAttribute('data-slot-scope') === scope);
@@ -410,7 +403,6 @@
     }
 
     html += '</tbody><tfoot>';
-    // Dòng Trung bình / người
     html += '<tr><td class="sticky-col">TB / quân nhân</td><td>-</td>';
     for (var f1 = 0; f1 < activeSlots.length; f1++) {
       var st1 = slotStats[activeSlots[f1].id];
@@ -418,7 +410,6 @@
     }
     html += '<td colspan="3" class="num-cell">Đối chiếu nhanh theo từng khung giờ</td></tr>';
 
-    // Dòng Min - Max
     html += '<tr><td class="sticky-col">Min – Max (người hoạt động)</td><td>-</td>';
     for (var f2 = 0; f2 < activeSlots.length; f2++) {
       var st2 = slotStats[activeSlots[f2].id];
@@ -503,7 +494,7 @@
 
     var html = '<table><thead><tr>'
       + '<th>STT</th>'
-      + '<th>Họ và tên</th>'
+      + '<th class="sticky-col">Họ và tên</th>'
       + '<th>Nhóm khu gia đình</th>'
       + '<th>Bắt đầu gác</th>'
       + '<th>Kết thúc gác</th>'
@@ -525,7 +516,7 @@
 
       html += '<tr>';
       html += '<td class="num-cell">' + (j + 1) + '</td>';
-      html += '<td><strong>' + escapeHtml(m.name) + '</strong></td>';
+      html += '<td class="sticky-col"><strong>' + escapeHtml(m.name) + '</strong></td>';
       html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.label + '</span></td>';
       html += '<td class="num-cell">' + (m.dutyStartDate ? State.formatDateVN(m.dutyStartDate) : '<span class="day-meta">Không giới hạn</span>') + '</td>';
       html += '<td class="num-cell">' + (m.dutyEndDate ? State.formatDateVN(m.dutyEndDate) : '<span class="day-meta">Đang trực</span>') + '</td>';
@@ -607,7 +598,9 @@
   }
 
   function renderSettingsPanel(ctx) {
-    var settings = ctx.state.settings || Constants.DEFAULT_SETTINGS;
+    var state = ctx.state;
+    var settings = state.settings || Constants.DEFAULT_SETTINGS;
+    var allSlots = Scheduler.getAllSlots(state);
     var activeSet = {};
     for (var i = 0; i < settings.activeSlotIds.length; i++) {
       activeSet[settings.activeSlotIds[i]] = true;
@@ -617,19 +610,34 @@
     if (listEl) {
       var html = '';
       var totalHours = 0;
-      for (var s = 0; s < Constants.TIME_SLOTS.length; s++) {
-        var sl = Constants.TIME_SLOTS[s];
+      for (var s = 0; s < allSlots.length; s++) {
+        var sl = allSlots[s];
         var checked = Boolean(activeSet[sl.id]);
         if (checked) totalHours += sl.hours;
-        var catInfo = Constants.CATEGORIES[sl.category];
-        html += '<label class="slot-check-item">'
-          + '<input type="checkbox" data-action="toggle-slot" value="' + sl.id + '"' + (checked ? ' checked' : '') + '>'
-          + '<div>'
-          + '  <div><strong>Ca ' + sl.id + ': ' + escapeHtml(sl.label) + '</strong></div>'
-          + '  <div class="day-meta">' + sl.hours.toFixed(1) + 'h · ' + catInfo.label
-          + (sl.isFamilyRestWindow ? ' · Khung miễn Khu GĐ' : '') + '</div>'
-          + '</div>'
-          + '</label>';
+
+        html += '<div class="slot-editor-row ' + (checked ? '' : 'is-inactive') + '">'
+          + '  <label class="slot-editor-toggle">'
+          + '    <input type="checkbox" data-action="toggle-slot" value="' + sl.id + '"' + (checked ? ' checked' : '') + '>'
+          + '    <span>Ca ' + sl.id + '</span>'
+          + '  </label>'
+          + '  <div class="slot-editor-times">'
+          + '    <input type="time" class="slot-time-input" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="startTime" value="' + escapeHtml(sl.startTime) + '" aria-label="Giờ bắt đầu Ca ' + sl.id + '">'
+          + '    <span>&rarr;</span>'
+          + '    <input type="time" class="slot-time-input" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="endTime" value="' + escapeHtml(sl.endTime) + '" aria-label="Giờ kết thúc Ca ' + sl.id + '">'
+          + '    <span class="slot-hours-pill">' + sl.hours.toFixed(1) + 'h</span>'
+          + '  </div>'
+          + '  <div class="slot-editor-meta">'
+          + '    <select class="slot-cat-select" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="category" aria-label="Phân loại Ca ' + sl.id + '">'
+          + '      <option value="day"' + (sl.category === 'day' ? ' selected' : '') + '>Ngày</option>'
+          + '      <option value="evening"' + (sl.category === 'evening' ? ' selected' : '') + '>Chiều/Tối</option>'
+          + '      <option value="night"' + (sl.category === 'night' ? ' selected' : '') + '>Đêm</option>'
+          + '    </select>'
+          + '    <label class="slot-fam-check" title="Áp dụng quy định miễn trực khu gia đình ngày chẵn/lẻ cho ca này">'
+          + '      <input type="checkbox" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="isFamilyRestWindow"' + (sl.isFamilyRestWindow ? ' checked' : '') + '>'
+          + '      <span>Miễn GĐ</span>'
+          + '    </label>'
+          + '  </div>'
+          + '</div>';
       }
       listEl.innerHTML = html;
 
@@ -641,6 +649,64 @@
 
     var restSel = document.getElementById('select-min-rest-hours');
     if (restSel) restSel.value = String(settings.minRestHours);
+  }
+
+  function renderAboutPanel(ctx, stats) {
+    var container = document.getElementById('about-panel-content');
+    if (!container) return;
+
+    var state = ctx.state;
+    var savedMonths = Object.keys(state.schedules || {}).sort();
+    var pwaStatus = (typeof window !== 'undefined' && window.GuardApp && window.GuardApp.PWA)
+      ? window.GuardApp.PWA.getStatus()
+      : { standalone: false, swSupported: false, swRegistered: false, platform: 'Web' };
+
+    var modeLabel = pwaStatus.standalone
+      ? 'Đang chạy ở chế độ Ứng dụng độc lập (PWA Standalone)'
+      : 'Đang mở trên trình duyệt (' + pwaStatus.platform + ')';
+    var swLabel = pwaStatus.swRegistered
+      ? 'Đã kích hoạt Service Worker (hỗ trợ offline & tự động thông báo cập nhật 3 giây)'
+      : (pwaStatus.swSupported ? 'Đang khởi tạo Service Worker...' : 'Chế độ mở file cục bộ (file://) — dùng LocalStorage/IndexedDB');
+
+    container.innerHTML = ''
+      + '<div class="card">'
+      + '  <div class="about-hero">'
+      + '    <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="about-logo">'
+      + '    <div>'
+      + '      <h2 class="card-title">' + escapeHtml(Constants.APP_NAME) + '</h2>'
+      + '      <p class="card-desc">Ứng dụng cắt gác &amp; điều phối ca trực thông minh, minh bạch, chạy offline-first cho đơn vị.</p>'
+      + '      <div class="about-badges">'
+      + '        <span class="badge badge-ok">Tác giả: ' + escapeHtml(Constants.APP_AUTHOR) + '</span>'
+      + '        <span class="badge badge-even">Phiên bản: v' + escapeHtml(Constants.APP_VERSION) + '</span>'
+      + '        <span class="badge badge-std">Ngày phát hành: ' + State.formatDateVN(Constants.APP_RELEASE_DATE) + '</span>'
+      + '      </div>'
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="about-grid">'
+      + '    <div class="about-stat-box">'
+      + '      <h3>Trạng thái Ứng dụng &amp; PWA</h3>'
+      + '      <p><strong>Chế độ:</strong> ' + escapeHtml(modeLabel) + '</p>'
+      + '      <p><strong>Bộ đệm Offline:</strong> ' + escapeHtml(swLabel) + '</p>'
+      + '      <div class="toolbar-left" style="margin-top:10px">'
+      + '        <button type="button" class="btn btn-sm btn-primary" id="btn-pwa-check-update">Kiểm tra cập nhật</button>'
+      + '        <button type="button" class="btn btn-sm btn-outline" id="btn-pwa-install-help">Lưu ứng dụng / Hướng dẫn MH chính</button>'
+      + '      </div>'
+      + '    </div>'
+      + '    <div class="about-stat-box">'
+      + '      <h3>Dữ liệu cục bộ trên máy</h3>'
+      + '      <p><strong>Quân số hiện tại:</strong> ' + state.personnel.length + ' người (' + stats.activeMemberCount + ' người hoạt động T' + State.pad2(stats.month) + ')</p>'
+      + '      <p><strong>Lịch nghỉ phép / công tác:</strong> ' + (state.absences || []).length + ' đợt</p>'
+      + '      <p><strong>Số tháng đã lưu lịch:</strong> ' + savedMonths.length + (savedMonths.length ? ' (' + escapeHtml(savedMonths.join(', ')) + ')' : '') + '</p>'
+      + '      <p><strong>Cấu hình ca:</strong> ' + stats.activeSlots.length + ' ca/ngày · ' + stats.totalScheduledHours.toFixed(1) + ' giờ</p>'
+      + '    </div>'
+      + '    <div class="about-stat-box">'
+      + '      <h3>Thông tin &amp; Mã nguồn</h3>'
+      + '      <p><strong>Đơn vị / Tác giả:</strong> ' + escapeHtml(Constants.APP_AUTHOR) + '</p>'
+      + '      <p><strong>Lưu trữ an toàn:</strong> Đồng bộ kép <code>LocalStorage</code> + <code>IndexedDB</code>, hỗ trợ sao lưu JSON &amp; CSV từng phân hệ.</p>'
+      + '      <p><strong>Kho lưu trữ:</strong> <a href="' + escapeHtml(Constants.APP_REPO_URL) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(Constants.APP_REPO_URL) + '</a></p>'
+      + '    </div>'
+      + '  </div>'
+      + '</div>';
   }
 
   function renderAll(ctx) {
@@ -657,6 +723,7 @@
     renderPersonnelPanel(ctx, stats);
     renderAbsencesPanel(ctx);
     renderSettingsPanel(ctx);
+    renderAboutPanel(ctx, stats);
     return stats;
   }
 
@@ -670,7 +737,7 @@
     var entries = schedule.entries || {};
     var key = State.entryKey(day, slotId);
     var ent = entries[key] || { day: day, slotId: slotId, memberId: null, locked: false, forced: false };
-    var slot = Scheduler.getSlotById(slotId);
+    var slot = Scheduler.getSlotById(slotId, state);
     if (!slot) return;
 
     var holder = null;
@@ -694,7 +761,6 @@
     var title = 'Ca ' + slot.id + ' (' + slot.label + ') · Ngày ' + State.pad2(day) + '/' + State.pad2(month) + '/' + year;
     var html = '';
 
-    // Thông tin hiện tại
     html += '<div class="modal-section">';
     if (holder) {
       var grp = Constants.GROUPS[holder.group] || Constants.GROUPS.standard;
@@ -720,7 +786,6 @@
     html += '<button type="button" class="btn btn-sm btn-accent" data-action="modal-rebalance-after" data-from-day="' + (day + 1) + '">Cân bằng lại từ ngày ' + (day + 1) + '</button>';
     html += '</div></div>';
 
-    // Ứng viên hợp lệ được xếp hạng
     html += '<div class="modal-section">';
     html += '<h4>Gợi ý ứng viên thay thế tối ưu (' + rec.eligible.length + ' người hợp lệ)</h4>';
     if (rec.eligible.length === 0) {
@@ -746,7 +811,6 @@
     }
     html += '</div>';
 
-    // Danh sách không đủ điều kiện (cho phép ghi đè quản trị)
     if (rec.ineligible.length > 0) {
       html += '<details class="formula-box"><summary>Quân nhân không đủ điều kiện (' + rec.ineligible.length + ') — Bấm để xem lý do hoặc Ghi đè quản trị</summary>'
         + '<div class="candidate-list" style="margin-top:8px">';
@@ -891,8 +955,8 @@
       + '  <div class="form-field">'
       + '    <label for="edit-member-group">Nhóm khu gia đình</label>'
       + '    <select id="edit-member-group">'
-      + '      <option value="family_even"' + (member.group === 'family_even' ? ' selected' : '') + '>Khu GĐ ngày chẵn (miễn 15:30–21:30 ngày chẵn)</option>'
-      + '      <option value="family_odd"' + (member.group === 'family_odd' ? ' selected' : '') + '>Khu GĐ ngày lẻ (miễn 15:30–21:30 ngày lẻ)</option>'
+      + '      <option value="family_even"' + (member.group === 'family_even' ? ' selected' : '') + '>Khu GĐ ngày chẵn (miễn khung tối ngày chẵn)</option>'
+      + '      <option value="family_odd"' + (member.group === 'family_odd' ? ' selected' : '') + '>Khu GĐ ngày lẻ (miễn khung tối ngày lẻ)</option>'
       + '      <option value="standard"' + (member.group === 'standard' ? ' selected' : '') + '>Tiêu chuẩn (không miễn trừ)</option>'
       + '    </select>'
       + '  </div>'

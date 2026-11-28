@@ -1,7 +1,7 @@
 /**
  * state.js
  * Quản lý trạng thái ứng dụng, lịch sử Undo/Redo, lưu trữ LocalStorage + IndexedDB,
- * và các hàm xử lý ngày tháng chuẩn cục bộ (tránh lệch múi giờ UTC).
+ * chuẩn hóa khung giờ ca tùy chỉnh và các hàm xử lý ngày tháng chuẩn cục bộ.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -21,9 +21,6 @@
     return n < 10 ? '0' + n : String(n);
   }
 
-  /**
-   * Số ngày trong tháng (month: 1..12). Tự động xử lý năm nhuận (tháng 2 có 28 hoặc 29 ngày).
-   */
   function getDaysInMonth(year, month) {
     return new Date(year, month, 0).getDate();
   }
@@ -69,11 +66,149 @@
     return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + rnd;
   }
 
+  /* ===================== CUSTOM SHIFT TIME HELPERS ===================== */
+
+  function parseTimeHHMM(str) {
+    if (!str || typeof str !== 'string') return null;
+    var m = /^(\d{1,2}):(\d{2})$/.exec(str.trim());
+    if (!m) return null;
+    var hh = parseInt(m[1], 10);
+    var mm = parseInt(m[2], 10);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return hh * 60 + mm;
+  }
+
+  function formatShortTime(hhmm) {
+    var m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ''));
+    if (!m) return String(hhmm || '');
+    return m[2] === '00' ? (m[1] + 'h') : (m[1] + 'h' + m[2]);
+  }
+
+  function computeSlotMinutes(startTime, endTime, dayStartMin) {
+    var sMinRaw = parseTimeHHMM(startTime);
+    var eMinRaw = parseTimeHHMM(endTime);
+    if (sMinRaw === null || eMinRaw === null) return null;
+
+    var anchor = typeof dayStartMin === 'number' ? dayStartMin : 360;
+    var startMin = sMinRaw < anchor ? (sMinRaw + 1440) : sMinRaw;
+    var endMin = eMinRaw <= sMinRaw ? (eMinRaw + 1440) : eMinRaw;
+    if (endMin < startMin) endMin += 1440;
+    if (startMin < anchor && endMin < anchor) {
+      startMin += 1440;
+      endMin += 1440;
+    }
+
+    var durationHours = Math.round(((endMin - startMin) / 60) * 100) / 100;
+    if (durationHours <= 0 || durationHours > 12) return null;
+
+    return {
+      startMin: startMin,
+      endMin: endMin,
+      hours: durationHours
+    };
+  }
+
   /**
-   * Kiểm tra quân nhân có nằm trong khoảng thời gian thực hiện gác ở ngày dateStr hay không.
-   * Nếu dutyStartDate rỗng -> không giới hạn đầu.
-   * Nếu dutyEndDate rỗng -> không giới hạn cuối.
+   * Chuẩn hóa danh sách 11 ca tùy chỉnh (tương thích ngược dữ liệu v1.0.0 chưa có customSlots).
    */
+  function normalizeCustomSlots(rawSlots) {
+    var rawById = {};
+    if (Array.isArray(rawSlots)) {
+      for (var i = 0; i < rawSlots.length; i++) {
+        if (rawSlots[i] && rawSlots[i].id) {
+          rawById[Number(rawSlots[i].id)] = rawSlots[i];
+        }
+      }
+    }
+
+    var firstRaw = rawById[1];
+    var anchorCandidate = firstRaw && parseTimeHHMM(firstRaw.startTime);
+    var dayStartMin = anchorCandidate !== null ? anchorCandidate : 360;
+
+    var result = [];
+    for (var j = 0; j < Constants.TIME_SLOTS.length; j++) {
+      var def = Constants.TIME_SLOTS[j];
+      var raw = rawById[def.id] || {};
+      var sTime = parseTimeHHMM(raw.startTime) !== null ? raw.startTime.trim() : def.startTime;
+      var eTime = parseTimeHHMM(raw.endTime) !== null ? raw.endTime.trim() : def.endTime;
+      if (sTime.length === 4) sTime = '0' + sTime;
+      if (eTime.length === 4) eTime = '0' + eTime;
+
+      var calc = computeSlotMinutes(sTime, eTime, dayStartMin);
+      if (!calc) {
+        sTime = def.startTime;
+        eTime = def.endTime;
+        calc = computeSlotMinutes(sTime, eTime, dayStartMin) || {
+          startMin: def.startMin,
+          endMin: def.endMin,
+          hours: def.hours
+        };
+      }
+
+      var category = Constants.CATEGORIES[raw.category] ? raw.category : def.category;
+      var isFam = typeof raw.isFamilyRestWindow === 'boolean' ? raw.isFamilyRestWindow : def.isFamilyRestWindow;
+
+      result.push({
+        id: def.id,
+        startTime: sTime,
+        endTime: eTime,
+        label: sTime + ' - ' + eTime,
+        shortLabel: formatShortTime(sTime) + '-' + formatShortTime(eTime),
+        hours: calc.hours,
+        category: category,
+        startMin: calc.startMin,
+        endMin: calc.endMin,
+        isFamilyRestWindow: isFam
+      });
+    }
+    return result;
+  }
+
+  function updateCustomSlot(settings, slotId, patch) {
+    var current = normalizeCustomSlots(settings && settings.customSlots);
+    var nextRaw = cloneDeep(current);
+    var targetIdx = -1;
+    for (var i = 0; i < nextRaw.length; i++) {
+      if (nextRaw[i].id === Number(slotId)) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx === -1) {
+      return { ok: false, error: 'Không tìm thấy ca trực cần cập nhật.' };
+    }
+
+    var item = nextRaw[targetIdx];
+    var newStart = patch.startTime !== undefined ? String(patch.startTime).trim() : item.startTime;
+    var newEnd = patch.endTime !== undefined ? String(patch.endTime).trim() : item.endTime;
+
+    if (parseTimeHHMM(newStart) === null || parseTimeHHMM(newEnd) === null) {
+      return { ok: false, error: 'Định dạng giờ không hợp lệ (HH:MM).' };
+    }
+
+    var anchor = parseTimeHHMM(targetIdx === 0 ? newStart : nextRaw[0].startTime);
+    var check = computeSlotMinutes(newStart, newEnd, anchor);
+    if (!check) {
+      return { ok: false, error: 'Thời lượng ca phải lớn hơn 0 giờ và tối đa 12 giờ.' };
+    }
+
+    item.startTime = newStart;
+    item.endTime = newEnd;
+    if (patch.category !== undefined && Constants.CATEGORIES[patch.category]) {
+      item.category = patch.category;
+    }
+    if (patch.isFamilyRestWindow !== undefined) {
+      item.isFamilyRestWindow = Boolean(patch.isFamilyRestWindow);
+    }
+
+    return {
+      ok: true,
+      customSlots: normalizeCustomSlots(nextRaw)
+    };
+  }
+
+  /* ===================== DUTY WINDOW & ABSENCE HELPERS ===================== */
+
   function getMemberDutyStatusOnDate(member, dateStr) {
     if (!member) return { inRoster: false, reason: 'missing_member' };
     var start = member.dutyStartDate || '';
@@ -87,9 +222,6 @@
     return { inRoster: true, reason: null };
   }
 
-  /**
-   * Trả về bản ghi Nghỉ phép / Công tác (nếu có) của quân nhân vào ngày dateStr.
-   */
   function getMemberAbsenceOnDate(absences, memberId, dateStr) {
     if (!Array.isArray(absences) || !memberId || !dateStr) return null;
     for (var i = 0; i < absences.length; i++) {
@@ -101,12 +233,6 @@
     return null;
   }
 
-  /**
-   * Tổng hợp tính khả dụng của từng quân nhân trong tháng (year, month).
-   * - Ngày ngoài [dutyStartDate, dutyEndDate] tính vào inactiveDays (không tính vào phép/công tác).
-   * - Ngày trong khoảng gác nhưng có phép/công tác tính vào leaveDays / dutyDays (khử trùng lặp nếu nhiều đợt chồng nhau).
-   * - activeDays = rosterDays - số ngày nghỉ phép/công tác trong khoảng đang gác.
-   */
   function getMonthAvailabilitySummary(personnel, absences, year, month) {
     var totalDays = getDaysInMonth(year, month);
     var map = {};
@@ -178,7 +304,13 @@
       currentMonth: m,
       personnel: cloneDeep(Constants.DEFAULT_PERSONNEL),
       absences: [],
-      settings: cloneDeep(Constants.DEFAULT_SETTINGS),
+      settings: {
+        activeSlotIds: Constants.SHIFT_PRESETS.all11.slice(),
+        customSlots: normalizeCustomSlots(Constants.TIME_SLOTS),
+        minRestHours: Constants.DEFAULT_SETTINGS.minRestHours,
+        maxShiftsPerDay: Constants.DEFAULT_SETTINGS.maxShiftsPerDay,
+        theme: Constants.DEFAULT_SETTINGS.theme
+      },
       schedules: {}
     };
   }
@@ -274,6 +406,7 @@
 
     return {
       activeSlotIds: slotIds,
+      customSlots: normalizeCustomSlots(s.customSlots),
       minRestHours: minRest,
       maxShiftsPerDay: maxPerDay,
       theme: s.theme === 'dark' ? 'dark' : 'light'
@@ -496,6 +629,10 @@
     parseMonthKey: parseMonthKey,
     getWeekdayLabel: getWeekdayLabel,
     generateId: generateId,
+    parseTimeHHMM: parseTimeHHMM,
+    formatShortTime: formatShortTime,
+    normalizeCustomSlots: normalizeCustomSlots,
+    updateCustomSlot: updateCustomSlot,
     getMemberDutyStatusOnDate: getMemberDutyStatusOnDate,
     getMemberAbsenceOnDate: getMemberAbsenceOnDate,
     getMonthAvailabilitySummary: getMonthAvailabilitySummary,

@@ -1,7 +1,7 @@
 /**
  * constants.js
- * Định nghĩa hằng số nghiệp vụ: 11 khung giờ trực, phân nhóm quân nhân,
- * preset cấu hình ca (11 ca / 6 ca) và danh sách mặc định 13 người.
+ * Định nghĩa hằng số nghiệp vụ: thông tin phiên bản/tác giả, 11 khung giờ trực mặc định,
+ * phân nhóm quân nhân, preset cấu hình ca (11 ca / 6 ca) và danh sách mặc định 13 người.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -12,6 +12,12 @@
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+
+  var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
+  var APP_VERSION = '1.1.0';
+  var APP_AUTHOR = 'ĐPNE03';
+  var APP_RELEASE_DATE = '2026-11-28';
+  var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
 
   var STORAGE_KEY = 'guard_scheduler_state_v2';
   var IDB_NAME = 'GuardSchedulerDB';
@@ -49,22 +55,21 @@
   };
 
   /**
-   * 11 khung giờ trong 1 ngày trực 24h (tính từ 06:00 ngày D đến 06:00 ngày D+1).
-   * startMin / endMin tính theo phút kể từ 00:00 của ngày trực D (360..1800)
-   * giúp tính chính xác khoảng nghỉ qua nửa đêm giữa Ca 11 ngày D và Ca 1 ngày D+1.
+   * 11 khung giờ mặc định trong 1 ngày trực 24h (tính từ 06:00 ngày D đến 06:00 ngày D+1).
+   * Người dùng có thể tùy chỉnh startTime / endTime / category / isFamilyRestWindow trong Cấu hình ca.
    */
   var TIME_SLOTS = [
-    { id: 1,  label: '06:00 - 09:00', shortLabel: '06h-09h',   hours: 3.0, category: 'day',     startMin: 360,  endMin: 540,  isFamilyRestWindow: false },
-    { id: 2,  label: '09:00 - 11:30', shortLabel: '09h-11h30', hours: 2.5, category: 'day',     startMin: 540,  endMin: 690,  isFamilyRestWindow: false },
-    { id: 3,  label: '11:30 - 13:30', shortLabel: '11h30-13h30', hours: 2.0, category: 'day',   startMin: 690,  endMin: 810,  isFamilyRestWindow: false },
-    { id: 4,  label: '13:30 - 15:30', shortLabel: '13h30-15h30', hours: 2.0, category: 'day',   startMin: 810,  endMin: 930,  isFamilyRestWindow: false },
-    { id: 5,  label: '15:30 - 18:00', shortLabel: '15h30-18h', hours: 2.5, category: 'evening', startMin: 930,  endMin: 1080, isFamilyRestWindow: true  },
-    { id: 6,  label: '18:00 - 21:30', shortLabel: '18h-21h30', hours: 3.5, category: 'evening', startMin: 1080, endMin: 1290, isFamilyRestWindow: true  },
-    { id: 7,  label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night', startMin: 1290, endMin: 1410, isFamilyRestWindow: false },
-    { id: 8,  label: '23:30 - 01:00', shortLabel: '23h30-01h', hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: false },
-    { id: 9,  label: '01:00 - 02:30', shortLabel: '01h-02h30', hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: false },
-    { id: 10, label: '02:30 - 04:00', shortLabel: '02h30-04h', hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: false },
-    { id: 11, label: '04:00 - 06:00', shortLabel: '04h-06h',   hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: false }
+    { id: 1,  startTime: '06:00', endTime: '09:00', label: '06:00 - 09:00', shortLabel: '06h-09h',     hours: 3.0, category: 'day',     startMin: 360,  endMin: 540,  isFamilyRestWindow: false },
+    { id: 2,  startTime: '09:00', endTime: '11:30', label: '09:00 - 11:30', shortLabel: '09h-11h30',   hours: 2.5, category: 'day',     startMin: 540,  endMin: 690,  isFamilyRestWindow: false },
+    { id: 3,  startTime: '11:30', endTime: '13:30', label: '11:30 - 13:30', shortLabel: '11h30-13h30', hours: 2.0, category: 'day',     startMin: 690,  endMin: 810,  isFamilyRestWindow: false },
+    { id: 4,  startTime: '13:30', endTime: '15:30', label: '13:30 - 15:30', shortLabel: '13h30-15h30', hours: 2.0, category: 'day',     startMin: 810,  endMin: 930,  isFamilyRestWindow: false },
+    { id: 5,  startTime: '15:30', endTime: '18:00', label: '15:30 - 18:00', shortLabel: '15h30-18h',   hours: 2.5, category: 'evening', startMin: 930,  endMin: 1080, isFamilyRestWindow: true  },
+    { id: 6,  startTime: '18:00', endTime: '21:30', label: '18:00 - 21:30', shortLabel: '18h-21h30',   hours: 3.5, category: 'evening', startMin: 1080, endMin: 1290, isFamilyRestWindow: true  },
+    { id: 7,  startTime: '21:30', endTime: '23:30', label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night',   startMin: 1290, endMin: 1410, isFamilyRestWindow: false },
+    { id: 8,  startTime: '23:30', endTime: '01:00', label: '23:30 - 01:00', shortLabel: '23h30-01h',   hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: false },
+    { id: 9,  startTime: '01:00', endTime: '02:30', label: '01:00 - 02:30', shortLabel: '01h-02h30',   hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: false },
+    { id: 10, startTime: '02:30', endTime: '04:00', label: '02:30 - 04:00', shortLabel: '02h30-04h',   hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: false },
+    { id: 11, startTime: '04:00', endTime: '06:00', label: '04:00 - 06:00', shortLabel: '04h-06h',     hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: false }
   ];
 
   var SHIFT_PRESETS = {
@@ -103,12 +108,18 @@
 
   var DEFAULT_SETTINGS = {
     activeSlotIds: SHIFT_PRESETS.all11.slice(),
+    customSlots: JSON.parse(JSON.stringify(TIME_SLOTS)),
     minRestHours: 4,
     maxShiftsPerDay: 1,
     theme: 'light'
   };
 
   return {
+    APP_NAME: APP_NAME,
+    APP_VERSION: APP_VERSION,
+    APP_AUTHOR: APP_AUTHOR,
+    APP_RELEASE_DATE: APP_RELEASE_DATE,
+    APP_REPO_URL: APP_REPO_URL,
     STORAGE_KEY: STORAGE_KEY,
     IDB_NAME: IDB_NAME,
     IDB_STORE: IDB_STORE,
