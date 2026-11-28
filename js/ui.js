@@ -1,8 +1,8 @@
 /**
  * ui.js
- * Kết xuất toàn bộ giao diện động: KPI, Ma trận lịch trực tháng,
- * Bảng tổng hợp các ca theo từng khung giờ × người, Bảng định mức công bằng,
- * Quản lý quân số mở / phép / chỉnh sửa giờ từng ca và Tab Thông tin ĐPNE03.
+ * Kết xuất toàn bộ giao diện động: KPI gọn, Ma trận lịch trực tháng,
+ * Bảng tổng hợp các ca theo từng khung giờ × người, Bảng định mức công bằng (kèm Cuối tuần T7/CN),
+ * Quản lý quân số mở / phép / chỉnh sửa giờ từng ca (dạng Expandable) và Tab Thông tin & Sao lưu.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -110,35 +110,35 @@
   function renderKpis(ctx, stats) {
     var el = document.getElementById('kpi-strip');
     if (!el) return;
+
+    var tab = ctx.uiState && ctx.uiState.activeTab;
+    el.classList.toggle('hidden', tab === 'personnel' || tab === 'about');
+
     var fairClass = stats.fairnessIndex >= 90 ? 'kpi-ok' : (stats.fairnessIndex >= 75 ? 'kpi-warn' : 'kpi-danger');
     var covClass = stats.coveragePercent >= 100 ? 'kpi-ok' : (stats.coveragePercent >= 90 ? 'kpi-warn' : 'kpi-danger');
-    var warnClass = stats.warningCount === 0 && stats.unassignedCount === 0 ? 'kpi-ok' : 'kpi-warn';
+    var warnTotal = stats.warningCount + stats.unassignedCount;
+    var warnClass = warnTotal === 0 ? 'kpi-ok' : 'kpi-warn';
 
     el.innerHTML = ''
       + '<div class="kpi-card">'
-      + '  <div class="kpi-label">Tháng đang lập lịch</div>'
-      + '  <div class="kpi-value">T' + State.pad2(stats.month) + '/' + stats.year + '</div>'
-      + '  <div class="kpi-sub">' + stats.daysInMonth + ' ngày · ' + stats.activeSlots.length + ' ca/ngày</div>'
-      + '</div>'
-      + '<div class="kpi-card">'
-      + '  <div class="kpi-label">Tỷ lệ phủ ca</div>'
+      + '  <div class="kpi-label">Phủ ca</div>'
       + '  <div class="kpi-value ' + covClass + '">' + stats.assignedCount + '/' + stats.totalScheduledSlots + '</div>'
-      + '  <div class="kpi-sub">' + stats.coveragePercent + '% đã phân công (' + stats.totalScheduledHours.toFixed(1) + 'h)</div>'
+      + '  <div class="kpi-sub">' + stats.coveragePercent + '% · ' + stats.activeSlots.length + ' ca/ngày</div>'
       + '</div>'
       + '<div class="kpi-card">'
-      + '  <div class="kpi-label">Chỉ số công bằng</div>'
+      + '  <div class="kpi-label">Công bằng</div>'
       + '  <div class="kpi-value ' + fairClass + '">' + stats.fairnessIndex + '%</div>'
-      + '  <div class="kpi-sub">Độ lệch chuẩn σ = ' + stats.stdDevShifts.toFixed(2) + ' ca</div>'
+      + '  <div class="kpi-sub">σ = ' + stats.stdDevShifts.toFixed(2) + ' ca</div>'
       + '</div>'
       + '<div class="kpi-card">'
-      + '  <div class="kpi-label">Quân số tham gia</div>'
+      + '  <div class="kpi-label">Quân số</div>'
       + '  <div class="kpi-value">' + stats.activeMemberCount + '/' + ctx.state.personnel.length + '</div>'
-      + '  <div class="kpi-sub">Tổng ' + stats.totalActiveDays + ' ngày công khả dụng</div>'
+      + '  <div class="kpi-sub">' + stats.totalActiveDays + ' ngày công</div>'
       + '</div>'
       + '<div class="kpi-card">'
-      + '  <div class="kpi-label">Cảnh báo / Ô trống</div>'
-      + '  <div class="kpi-value ' + warnClass + '">' + (stats.warningCount + stats.unassignedCount) + '</div>'
-      + '  <div class="kpi-sub">' + stats.unassignedCount + ' ô trống · ' + stats.warningCount + ' ghi đè/nghỉ ngắn</div>'
+      + '  <div class="kpi-label">Cảnh báo</div>'
+      + '  <div class="kpi-value ' + warnClass + '">' + warnTotal + '</div>'
+      + '  <div class="kpi-sub">' + stats.unassignedCount + ' trống · ' + stats.warningCount + ' lưu ý</div>'
       + '</div>';
   }
 
@@ -165,7 +165,7 @@
     var swapBannerText = document.getElementById('swap-banner-text');
     if (swapBtn) {
       swapBtn.classList.toggle('active', Boolean(uiState.swapMode));
-      swapBtn.textContent = uiState.swapMode ? 'Đang bật: Đổi ca (2 click)' : 'Đổi ca trực tiếp (2 click)';
+      swapBtn.textContent = uiState.swapMode ? 'Đang đổi ca (2 click)' : 'Đổi ca (2 click)';
     }
     if (swapBanner && swapBannerText) {
       if (uiState.swapMode) {
@@ -220,7 +220,7 @@
       html += '<tr class="' + (isWeekend ? 'row-weekend' : '') + '">';
       html += '<td class="sticky-col day-cell">'
         + '<div class="day-num">' + State.pad2(day) + '/' + State.pad2(stats.month) + '</div>'
-        + '<div class="day-meta">' + wLabel + ' · Ngày ' + parityLabel + '</div>'
+        + '<div class="day-meta">' + wLabel + ' · ' + parityLabel + '</div>'
         + '</td>';
 
       for (var si = 0; si < visibleSlots.length; si++) {
@@ -433,8 +433,9 @@
       + '<th>Ngoài TG gác</th>'
       + '<th>Định mức ca</th>'
       + '<th>Thực tế ca</th>'
-      + '<th>Mức độ hoàn thành</th>'
+      + '<th>Hoàn thành</th>'
       + '<th>Chênh lệch</th>'
+      + '<th>Cuối tuần<br><span class="slot-head-meta">(T7 / CN)</span></th>'
       + '<th>Ngày / Chiều-Tối / Đêm</th>'
       + '<th>Tổng giờ</th>'
       + '</tr></thead><tbody>';
@@ -447,8 +448,8 @@
       html += '<tr>';
       html += '<td class="sticky-col"><strong>' + escapeHtml(ms.name) + '</strong></td>';
       html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
-      html += '<td class="num-cell"><strong>' + ms.activeDays + '</strong>/' + ms.totalDaysInMonth + ' ngày</td>';
-      html += '<td class="num-cell">' + ms.leaveDays + ' phép · ' + ms.dutyDays + ' CT</td>';
+      html += '<td class="num-cell"><strong>' + ms.activeDays + '</strong>/' + ms.totalDaysInMonth + '</td>';
+      html += '<td class="num-cell">' + ms.leaveDays + 'P · ' + ms.dutyDays + 'CT</td>';
       html += '<td class="num-cell">' + (ms.inactiveDays > 0 ? ms.inactiveDays + ' ngày' : '-') + '</td>';
       html += '<td class="num-cell">' + ms.targetShifts.toFixed(2) + '</td>';
       html += '<td class="num-cell"><strong>' + ms.actualShifts + '</strong></td>';
@@ -457,6 +458,8 @@
         + '<span>' + pct + '%</span>'
         + '</td>';
       html += '<td class="num-cell">' + formatDelta(ms.deltaShifts, 2) + '</td>';
+      html += '<td class="num-cell"><strong>' + ms.actualWeekend + '</strong>'
+        + '<span class="slot-cell-sub">(ĐM: ' + ms.targetWeekend.toFixed(1) + ')</span></td>';
       html += '<td class="num-cell">' + ms.actualDay + ' / ' + ms.actualEvening + ' / <strong>' + ms.actualNight + '</strong>'
         + '<span class="slot-cell-sub">(ĐM đêm: ' + ms.targetNight.toFixed(1) + ')</span></td>';
       html += '<td class="num-cell"><strong>' + ms.actualHours.toFixed(1) + 'h</strong>'
@@ -486,19 +489,19 @@
 
     if (badgesEl) {
       badgesEl.innerHTML = ''
-        + '<span class="badge badge-ok">Tổng: ' + state.personnel.length + ' người</span>'
-        + '<span class="badge badge-even">GĐ Chẵn: ' + countEven + '</span>'
-        + '<span class="badge badge-odd">GĐ Lẻ: ' + countOdd + '</span>'
-        + '<span class="badge badge-std">Tiêu chuẩn: ' + countStd + '</span>';
+        + '<span class="badge badge-ok">Tổng: ' + state.personnel.length + '</span>'
+        + '<span class="badge badge-even">Chẵn: ' + countEven + '</span>'
+        + '<span class="badge badge-odd">Lẻ: ' + countOdd + '</span>'
+        + '<span class="badge badge-std">TC: ' + countStd + '</span>';
     }
 
     var html = '<table><thead><tr>'
       + '<th>STT</th>'
       + '<th class="sticky-col">Họ và tên</th>'
-      + '<th>Nhóm khu gia đình</th>'
+      + '<th>Nhóm</th>'
       + '<th>Bắt đầu gác</th>'
       + '<th>Kết thúc gác</th>'
-      + '<th>Trạng thái T' + State.pad2(stats.month) + '/' + stats.year + '</th>'
+      + '<th>Trạng thái T' + State.pad2(stats.month) + '</th>'
       + '<th>Ghi chú</th>'
       + '<th>Thao tác</th>'
       + '</tr></thead><tbody>';
@@ -507,9 +510,9 @@
       var m = state.personnel[j];
       var ms = stats.memberMap[m.id];
       var grp = Constants.GROUPS[m.group] || Constants.GROUPS.standard;
-      var statusBadge = '<span class="badge badge-ok">Đang gác (' + ms.activeDays + ' ngày công)</span>';
+      var statusBadge = '<span class="badge badge-ok">Đang gác (' + ms.activeDays + ' ngày)</span>';
       if (ms.rosterDays === 0) {
-        statusBadge = '<span class="badge badge-danger">Không gác trong tháng</span>';
+        statusBadge = '<span class="badge badge-danger">Không gác tháng này</span>';
       } else if (ms.inactiveDays > 0) {
         statusBadge = '<span class="badge badge-warn">Gác ' + ms.rosterDays + '/' + ms.totalDaysInMonth + ' ngày</span>';
       }
@@ -517,8 +520,8 @@
       html += '<tr>';
       html += '<td class="num-cell">' + (j + 1) + '</td>';
       html += '<td class="sticky-col"><strong>' + escapeHtml(m.name) + '</strong></td>';
-      html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.label + '</span></td>';
-      html += '<td class="num-cell">' + (m.dutyStartDate ? State.formatDateVN(m.dutyStartDate) : '<span class="day-meta">Không giới hạn</span>') + '</td>';
+      html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
+      html += '<td class="num-cell">' + (m.dutyStartDate ? State.formatDateVN(m.dutyStartDate) : '<span class="day-meta">-</span>') + '</td>';
       html += '<td class="num-cell">' + (m.dutyEndDate ? State.formatDateVN(m.dutyEndDate) : '<span class="day-meta">Đang trực</span>') + '</td>';
       html += '<td class="num-cell">' + statusBadge + '</td>';
       html += '<td>' + escapeHtml(m.note || '-') + '</td>';
@@ -530,7 +533,7 @@
     }
 
     if (state.personnel.length === 0) {
-      html += '<tr><td colspan="8" class="num-cell">Chưa có quân nhân nào. Hãy thêm mới hoặc bấm "Khôi phục 13 người mặc định".</td></tr>';
+      html += '<tr><td colspan="8" class="num-cell">Chưa có quân nhân nào. Hãy bấm "+ Thêm quân nhân" hoặc "Mặc định 13".</td></tr>';
     }
 
     html += '</tbody></table>';
@@ -542,6 +545,11 @@
     var absMemberSel = document.getElementById('abs-member-id');
     var filterSel = document.getElementById('filter-abs-member');
     var listEl = document.getElementById('absence-list-container');
+    var badgeEl = document.getElementById('absences-summary-badge');
+
+    if (badgeEl) {
+      badgeEl.textContent = (state.absences || []).length + ' đợt';
+    }
 
     if (absMemberSel) {
       var prevVal = absMemberSel.value;
@@ -607,9 +615,9 @@
     }
 
     var listEl = document.getElementById('slot-checkboxes-container');
+    var totalHours = 0;
     if (listEl) {
       var html = '';
-      var totalHours = 0;
       for (var s = 0; s < allSlots.length; s++) {
         var sl = allSlots[s];
         var checked = Boolean(activeSet[sl.id]);
@@ -640,11 +648,16 @@
           + '</div>';
       }
       listEl.innerHTML = html;
+    }
 
-      var summaryEl = document.getElementById('active-slots-summary');
-      if (summaryEl) {
-        summaryEl.textContent = totalHours.toFixed(1) + ' giờ / ' + settings.activeSlotIds.length + ' ca';
-      }
+    var summaryEl = document.getElementById('active-slots-summary');
+    if (summaryEl) {
+      summaryEl.textContent = totalHours.toFixed(1) + ' giờ / ' + settings.activeSlotIds.length + ' ca';
+    }
+
+    var badgeEl = document.getElementById('settings-summary-badge');
+    if (badgeEl) {
+      badgeEl.textContent = settings.activeSlotIds.length + ' ca · ' + totalHours.toFixed(1) + 'h · Nghỉ ≥ ' + settings.minRestHours + 'h';
     }
 
     var restSel = document.getElementById('select-min-rest-hours');
@@ -665,10 +678,24 @@
       ? 'Đang chạy ở chế độ Ứng dụng độc lập (PWA Standalone)'
       : 'Đang mở trên trình duyệt (' + pwaStatus.platform + ')';
     var swLabel = pwaStatus.swRegistered
-      ? 'Đã kích hoạt Service Worker (hỗ trợ offline & tự động thông báo cập nhật 3 giây)'
+      ? 'Đã kích hoạt Service Worker (hỗ trợ offline & tự động reload sau 3 giây khi có bản mới)'
       : (pwaStatus.swSupported ? 'Đang khởi tạo Service Worker...' : 'Chế độ mở file cục bộ (file://) — dùng LocalStorage/IndexedDB');
 
     container.innerHTML = ''
+      + '<div class="card">'
+      + '  <div class="card-header">'
+      + '    <div>'
+      + '      <h2 class="card-title">Sao Lưu, Xuất Báo Cáo &amp; In Ấn</h2>'
+      + '      <p class="card-desc">Xuất toàn bộ dữ liệu tháng T' + State.pad2(stats.month) + '/' + stats.year + ' ra Excel/CSV, sao lưu/khôi phục JSON giữa các máy hoặc in bảng lịch.</p>'
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="about-actions-grid">'
+      + '    <button type="button" class="btn btn-primary" data-action="about-export-csv">Xuất CSV Tổng hợp</button>'
+      + '    <button type="button" class="btn btn-secondary" data-action="about-export-json">Sao lưu JSON</button>'
+      + '    <button type="button" class="btn btn-outline" data-action="about-import-json">Nhập dữ liệu JSON</button>'
+      + '    <button type="button" class="btn btn-secondary" data-action="about-print">In lịch trực</button>'
+      + '  </div>'
+      + '</div>'
       + '<div class="card">'
       + '  <div class="about-hero">'
       + '    <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="about-logo">'
@@ -678,7 +705,7 @@
       + '      <div class="about-badges">'
       + '        <span class="badge badge-ok">Tác giả: ' + escapeHtml(Constants.APP_AUTHOR) + '</span>'
       + '        <span class="badge badge-even">Phiên bản: v' + escapeHtml(Constants.APP_VERSION) + '</span>'
-      + '        <span class="badge badge-std">Ngày phát hành: ' + State.formatDateVN(Constants.APP_RELEASE_DATE) + '</span>'
+      + '        <span class="badge badge-std">Cập nhật: ' + State.formatDateVN(Constants.APP_RELEASE_DATE) + '</span>'
       + '      </div>'
       + '    </div>'
       + '  </div>'
@@ -689,7 +716,7 @@
       + '      <p><strong>Bộ đệm Offline:</strong> ' + escapeHtml(swLabel) + '</p>'
       + '      <div class="toolbar-left" style="margin-top:10px">'
       + '        <button type="button" class="btn btn-sm btn-primary" id="btn-pwa-check-update">Kiểm tra cập nhật</button>'
-      + '        <button type="button" class="btn btn-sm btn-outline" id="btn-pwa-install-help">Lưu ứng dụng / Hướng dẫn MH chính</button>'
+      + '        <button type="button" class="btn btn-sm btn-outline" id="btn-pwa-install-help">Lưu ứng dụng / MH chính</button>'
       + '      </div>'
       + '    </div>'
       + '    <div class="about-stat-box">'
@@ -702,7 +729,7 @@
       + '    <div class="about-stat-box">'
       + '      <h3>Thông tin &amp; Mã nguồn</h3>'
       + '      <p><strong>Đơn vị / Tác giả:</strong> ' + escapeHtml(Constants.APP_AUTHOR) + '</p>'
-      + '      <p><strong>Lưu trữ an toàn:</strong> Đồng bộ kép <code>LocalStorage</code> + <code>IndexedDB</code>, hỗ trợ sao lưu JSON &amp; CSV từng phân hệ.</p>'
+      + '      <p><strong>Lưu trữ an toàn:</strong> Đồng bộ kép <code>LocalStorage</code> + <code>IndexedDB</code>.</p>'
       + '      <p><strong>Kho lưu trữ:</strong> <a href="' + escapeHtml(Constants.APP_REPO_URL) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(Constants.APP_REPO_URL) + '</a></p>'
       + '    </div>'
       + '  </div>'
@@ -931,10 +958,10 @@
       + '</div>'
       + '<div class="toolbar-right">'
       + '  <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
-      + '  <button type="button" class="btn btn-accent" data-action="modal-run-rebalance">Chạy cân bằng các ca sau</button>'
+      + '  <button type="button" class="btn btn-accent" data-action="modal-run-rebalance">Chạy cân đối các ca sau</button>'
       + '</div>';
 
-    openModal('Tự động cân bằng lại các ca sau', html);
+    openModal('Tự động cân đối các ca sau', html);
   }
 
   function openEditMemberModal(ctx, memberId) {

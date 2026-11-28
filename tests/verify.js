@@ -389,6 +389,61 @@ test('15. Personnel CSV mass-edit import updates existing IDs and adds new profi
   assert.strictEqual(parsed.personnel[13].dutyStartDate, '2026-11-15');
 });
 
+// 16. Cân bằng cuối tuần (T7/CN) liên tháng dựa trên dữ liệu tháng liền trước
+test('16. Cross-month weekend fairness compensates overloaded members from previous month', function () {
+  var st = State.createDefaultState(2026, 11);
+  // Tạo lịch tháng 10/2026 giả lập bị lệch nặng cuối tuần: p10 trực rất nhiều ca T7/CN, p11 trực 0 ca T7/CN
+  var octEntries = {};
+  var octDays = State.getDaysInMonth(2026, 10);
+  var slots = Scheduler.getActiveSlots(st.settings.activeSlotIds, st);
+  var nonP10P11 = st.personnel.filter(function (m) { return m.id !== 'p10' && m.id !== 'p11'; });
+  var cursor = 0;
+
+  for (var d = 1; d <= octDays; d++) {
+    var isWk = Scheduler.isWeekendDay(2026, 10, d);
+    for (var s = 0; s < slots.length; s++) {
+      var sl = slots[s];
+      var chosenId = nonP10P11[cursor % nonP10P11.length].id;
+      cursor++;
+      if (isWk && s === 0) {
+        chosenId = 'p10'; // p10 trực ca 1 của tất cả 9 ngày cuối tuần tháng 10
+      } else if (!isWk && s === 1 && d <= 9) {
+        chosenId = 'p11'; // p11 chỉ trực ngày thường
+      }
+      octEntries[State.entryKey(d, sl.id)] = { day: d, slotId: sl.id, memberId: chosenId, locked: false };
+    }
+  }
+  State.setMonthSchedule(st, 2026, 10, { entries: octEntries, generatedAt: '2026-10-31', warnings: [] });
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+  assert.strictEqual(res.usedPrevMonth, true);
+  assert.strictEqual(res.prevMonthKey, '2026-10');
+
+  var p10 = res.stats.memberMap['p10'];
+  var p11 = res.stats.memberMap['p11'];
+  assert(p10.actualWeekend < p11.actualWeekend,
+    'Expected p10 (overworked weekends in Oct) to have fewer weekend shifts than p11 in Nov: p10=' + p10.actualWeekend + ', p11=' + p11.actualWeekend);
+});
+
+// 17. Kiểm tra khoảng nghỉ ranh giới chuyển tháng (ngày cuối tháng trước -> mùng 1 tháng mới)
+test('17. Cross-month boundary enforces minRestHours from last day of previous month', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.settings.minRestHours = 4;
+  // p10 gác Ca 11 (04:00-06:00) vào ngày 31/10/2026 -> ngày 01/11/2026 không được xếp Ca 1 (nghỉ 0h) hay Ca 2 (nghỉ 3h < 4h)
+  var octEntries = {};
+  octEntries[State.entryKey(31, 11)] = { day: 31, slotId: 11, memberId: 'p10', locked: true };
+  State.setMonthSchedule(st, 2026, 10, { entries: octEntries, generatedAt: '2026-10-31', warnings: [] });
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+
+  var novDay1Slot1 = res.entries[State.entryKey(1, 1)];
+  var novDay1Slot2 = res.entries[State.entryKey(1, 2)];
+  assert.notStrictEqual(novDay1Slot1.memberId, 'p10', 'p10 must not work Slot 1 on Nov 1 right after Slot 11 on Oct 31');
+  assert.notStrictEqual(novDay1Slot2.memberId, 'p10', 'p10 must not work Slot 2 on Nov 1 (only 3h rest < 4h)');
+});
+
 console.log('\n--- KẾT QUẢ KIỂM THỬ: ' + passed + ' PASS / ' + failed + ' FAIL ---');
 if (failed > 0) {
   process.exit(1);

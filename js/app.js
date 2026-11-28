@@ -62,6 +62,14 @@
     for (var j = 0; j < panels.length; j++) {
       panels[j].classList.toggle('active', panels[j].id === 'panel-' + tabId);
     }
+
+    var kpiEl = document.getElementById('kpi-strip');
+    if (kpiEl) {
+      kpiEl.classList.toggle('hidden', tabId === 'personnel' || tabId === 'about');
+    }
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }
 
   function runGenerate(fromDay, keepLocked) {
@@ -84,8 +92,11 @@
     });
 
     var msg = (fromDay && fromDay > 1)
-      ? 'Đã cân bằng lại từ ngày ' + fromDay + ' (Chỉ số công bằng: ' + result.stats.fairnessIndex + '%).'
-      : 'Đã sinh lịch tháng ' + State.pad2(month) + '/' + year + ' (Công bằng: ' + result.stats.fairnessIndex + '%).';
+      ? 'Đã cân đối từ ngày ' + fromDay + ' (Công bằng: ' + result.stats.fairnessIndex + '%).'
+      : 'Đã tạo lịch T' + State.pad2(month) + '/' + year + ' (Công bằng: ' + result.stats.fairnessIndex + '%).';
+    if (result.usedPrevMonth && result.prevMonthKey) {
+      msg += ' Đã cân bằng T7/CN theo ' + result.prevMonthKey + '.';
+    }
     UI.showToast(msg, result.warnings.length > 0 ? 'warn' : 'success');
   }
 
@@ -150,6 +161,12 @@
     UI.openSwapModal(getCtx(), cellA, cellB);
   }
 
+  function setToggleButtonState(btn, form, openLabel, closeLabel) {
+    if (!btn || !form) return;
+    var isHidden = form.classList.contains('hidden');
+    btn.textContent = isHidden ? openLabel : closeLabel;
+  }
+
   function bindEvents() {
     document.getElementById('btn-prev-month').addEventListener('click', function () { changeMonth(-1); });
     document.getElementById('btn-next-month').addEventListener('click', function () { changeMonth(1); });
@@ -184,21 +201,8 @@
       State.saveState(appState);
       refreshUI();
     });
-    document.getElementById('btn-print').addEventListener('click', function () {
-      window.print();
-    });
 
-    // Global & Per-Menu CSV / JSON Export & Import
-    document.getElementById('btn-export-csv').addEventListener('click', function () {
-      Export.exportCSV({
-        state: appState,
-        year: appState.currentYear,
-        month: appState.currentMonth,
-        stats: currentStats
-      });
-      UI.showToast('Đã xuất báo cáo CSV tổng hợp (UTF-8 chuẩn Excel).', 'success');
-    });
-
+    // Per-menu CSV & Mass-edit Import
     document.getElementById('btn-export-schedule-csv').addEventListener('click', function () {
       Export.exportScheduleCSV({
         state: appState,
@@ -262,13 +266,7 @@
       UI.showToast('Đã xuất CSV danh sách Nghỉ phép & Công tác.', 'success');
     });
 
-    document.getElementById('btn-export-json').addEventListener('click', function () {
-      Export.exportJSON(appState);
-      UI.showToast('Đã xuất file sao lưu JSON.', 'success');
-    });
-    document.getElementById('btn-import-json').addEventListener('click', function () {
-      document.getElementById('input-import-file').click();
-    });
+    // Global JSON Import file input (kept outside dynamic container in Tab 4)
     document.getElementById('input-import-file').addEventListener('change', function (e) {
       var file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -358,6 +356,25 @@
       }
     });
 
+    // Tab 3 Expandable form toggles
+    var btnToggleMember = document.getElementById('btn-toggle-add-member');
+    var formAddMember = document.getElementById('form-add-member');
+    if (btnToggleMember && formAddMember) {
+      btnToggleMember.addEventListener('click', function () {
+        formAddMember.classList.toggle('hidden');
+        setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
+      });
+    }
+
+    var btnToggleAbsence = document.getElementById('btn-toggle-add-absence');
+    var formAddAbsence = document.getElementById('form-add-absence');
+    if (btnToggleAbsence && formAddAbsence) {
+      btnToggleAbsence.addEventListener('click', function () {
+        formAddAbsence.classList.toggle('hidden');
+        setToggleButtonState(btnToggleAbsence, formAddAbsence, '+ Thêm lịch nghỉ', 'Đóng form thêm');
+      });
+    }
+
     // Tab 3 Add member
     document.getElementById('form-add-member').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -385,6 +402,8 @@
       }, 'Đã thêm quân nhân "' + name + '" vào danh sách.');
 
       e.target.reset();
+      e.target.classList.add('hidden');
+      setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
     });
 
     document.getElementById('btn-reset-default-roster').addEventListener('click', function () {
@@ -473,11 +492,13 @@
       });
 
       if (conflicts > 0) {
-        UI.showToast('Đã lưu lịch nghỉ. Lưu ý: có ' + conflicts + ' ca đã phân trong tháng bị trùng — hãy sinh lại hoặc cân bằng lại lịch.', 'warn');
+        UI.showToast('Đã lưu lịch nghỉ. Lưu ý: có ' + conflicts + ' ca đã phân trong tháng bị trùng — hãy tạo lại hoặc cân đối lại lịch.', 'warn');
       } else {
         UI.showToast('Đã thêm lịch Nghỉ phép / Công tác.', 'success');
       }
       document.getElementById('abs-note').value = '';
+      e.target.classList.add('hidden');
+      setToggleButtonState(btnToggleAbsence, formAddAbsence, '+ Thêm lịch nghỉ', 'Đóng form thêm');
     });
 
     document.getElementById('filter-abs-member').addEventListener('change', function (e) {
@@ -559,8 +580,36 @@
       }, 'Đã cập nhật thời gian nghỉ tối thiểu: ' + val + ' giờ.');
     });
 
-    // Tab 4 About PWA actions
+    // Tab 4 Backup, Print & PWA Actions (delegated so re-renders preserve listeners)
     document.getElementById('panel-about').addEventListener('click', function (e) {
+      var actionBtn = e.target.closest('[data-action]');
+      if (actionBtn) {
+        var act = actionBtn.getAttribute('data-action');
+        if (act === 'about-export-csv') {
+          Export.exportCSV({
+            state: appState,
+            year: appState.currentYear,
+            month: appState.currentMonth,
+            stats: currentStats
+          });
+          UI.showToast('Đã xuất báo cáo CSV tổng hợp (UTF-8 chuẩn Excel).', 'success');
+          return;
+        }
+        if (act === 'about-export-json') {
+          Export.exportJSON(appState);
+          UI.showToast('Đã xuất file sao lưu JSON.', 'success');
+          return;
+        }
+        if (act === 'about-import-json') {
+          document.getElementById('input-import-file').click();
+          return;
+        }
+        if (act === 'about-print') {
+          window.print();
+          return;
+        }
+      }
+
       if (e.target.id === 'btn-pwa-check-update' && PWA) {
         PWA.checkForUpdates(function (info) {
           if (!info.supported) {

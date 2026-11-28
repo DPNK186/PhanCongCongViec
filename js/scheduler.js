@@ -1,8 +1,8 @@
 /**
  * scheduler.js
  * Thuật toán lập lịch, kiểm tra ràng buộc cứng/mềm, tính định mức công bằng quy đổi
- * (hỗ trợ quân số mở, tùy chỉnh giờ từng ca trực, nghỉ phép/công tác)
- * và bảng tổng hợp theo từng khung giờ × từng quân nhân.
+ * (hỗ trợ quân số mở, tùy chỉnh giờ từng ca, cân bằng cuối tuần T7/CN liên tháng,
+ * kiểm tra ranh giới chuyển tháng) và bảng tổng hợp theo từng khung giờ × từng quân nhân.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -48,6 +48,16 @@
       }
     }
     return list;
+  }
+
+  function isWeekendDay(year, month, day) {
+    var dow = new Date(year, month - 1, day).getDay();
+    return dow === 0 || dow === 6;
+  }
+
+  function getPrevMonth(year, month) {
+    if (month <= 1) return { year: year - 1, month: 12 };
+    return { year: year, month: month - 1 };
   }
 
   function getAbsInterval(day, slot) {
@@ -216,7 +226,16 @@
     var daysInMonth = State.getDaysInMonth(year, month);
     var availability = State.getMonthAvailabilitySummary(personnel, absences, year, month);
 
+    var isWeekendByDay = {};
+    var weekendDayCount = 0;
+    for (var wd = 1; wd <= daysInMonth; wd++) {
+      var wk = isWeekendDay(year, month, wd);
+      isWeekendByDay[wd] = wk;
+      if (wk) weekendDayCount++;
+    }
+
     var totalScheduledSlots = daysInMonth * activeSlots.length;
+    var totalWeekendSlots = weekendDayCount * activeSlots.length;
     var totalScheduledHours = 0;
     var totalDaySlots = 0;
     var totalEveningSlots = 0;
@@ -231,8 +250,10 @@
     }
 
     var totalActiveDays = 0;
+    var totalActiveWeekendDays = 0;
     var totalEligibleEveningDays = 0;
     var eligibleEveningDaysByMember = {};
+    var activeWeekendDaysByMember = {};
 
     for (var i = 0; i < personnel.length; i++) {
       var m = personnel[i];
@@ -240,14 +261,18 @@
       totalActiveDays += av.activeDays;
 
       var eveDays = 0;
+      var wkDays = 0;
       for (var d = 1; d <= daysInMonth; d++) {
         if (av.unavailableDates.has(d)) continue;
+        if (isWeekendByDay[d]) wkDays++;
         if (m.group === 'family_even' && d % 2 === 0) continue;
         if (m.group === 'family_odd' && d % 2 !== 0) continue;
         eveDays++;
       }
       eligibleEveningDaysByMember[m.id] = eveDays;
+      activeWeekendDaysByMember[m.id] = wkDays;
       totalEligibleEveningDays += eveDays;
+      totalActiveWeekendDays += wkDays;
     }
 
     var memberMap = {};
@@ -258,6 +283,9 @@
       var ratio = totalActiveDays > 0 ? (memAv.activeDays / totalActiveDays) : 0;
       var eveRatio = totalEligibleEveningDays > 0
         ? (eligibleEveningDaysByMember[mem.id] / totalEligibleEveningDays)
+        : ratio;
+      var wkRatio = totalActiveWeekendDays > 0
+        ? (activeWeekendDaysByMember[mem.id] / totalActiveWeekendDays)
         : ratio;
 
       var bySlot = {};
@@ -286,25 +314,29 @@
         dutyDays: memAv.dutyDays,
         absenceDays: memAv.absenceDays,
         activeDays: memAv.activeDays,
+        activeWeekendDays: activeWeekendDaysByMember[mem.id],
         eligibleEveningDays: eligibleEveningDaysByMember[mem.id],
         targetShifts: totalScheduledSlots * ratio,
         targetHours: totalScheduledHours * ratio,
         targetDay: totalDaySlots * ratio,
         targetEvening: totalEveningSlots * eveRatio,
         targetNight: totalNightSlots * ratio,
+        targetWeekend: totalWeekendSlots * wkRatio,
         targetBySlot: targetBySlot,
         actualShifts: 0,
         actualHours: 0,
         actualDay: 0,
         actualEvening: 0,
         actualNight: 0,
+        actualWeekend: 0,
         bySlot: bySlot,
         assignedEntries: [],
         forcedCount: 0,
         relaxedRestCount: 0,
         deltaShifts: 0,
         deltaHours: 0,
-        deltaNight: 0
+        deltaNight: 0,
+        deltaWeekend: 0
       };
       memberMap[mem.id] = item;
       membersList.push(item);
@@ -315,6 +347,7 @@
     var warningCount = 0;
 
     for (var day = 1; day <= daysInMonth; day++) {
+      var isWkDay = isWeekendByDay[day];
       for (var sIdx = 0; sIdx < activeSlots.length; sIdx++) {
         var aSlot = activeSlots[sIdx];
         var key = State.entryKey(day, aSlot.id);
@@ -330,6 +363,7 @@
         if (aSlot.category === 'day') ms.actualDay += 1;
         else if (aSlot.category === 'evening') ms.actualEvening += 1;
         else ms.actualNight += 1;
+        if (isWkDay) ms.actualWeekend += 1;
 
         ms.bySlot[aSlot.id].count += 1;
         ms.bySlot[aSlot.id].hours += aSlot.hours;
@@ -358,6 +392,7 @@
       st.deltaShifts = st.actualShifts - st.targetShifts;
       st.deltaHours = st.actualHours - st.targetHours;
       st.deltaNight = st.actualNight - st.targetNight;
+      st.deltaWeekend = st.actualWeekend - st.targetWeekend;
 
       if (st.activeDays > 0) {
         activeMembers.push(st);
@@ -411,6 +446,7 @@
       allSlots: allSlots,
       activeSlots: activeSlots,
       totalScheduledSlots: totalScheduledSlots,
+      totalWeekendSlots: totalWeekendSlots,
       totalScheduledHours: totalScheduledHours,
       totalActiveDays: totalActiveDays,
       activeMemberCount: nActive,
@@ -466,6 +502,7 @@
         actualDay: 0,
         actualEvening: 0,
         actualNight: 0,
+        actualWeekend: 0,
         bySlot: bySlot,
         deltaShifts: 0,
         deltaHours: 0
@@ -499,6 +536,7 @@
         targetRow.actualDay += ms.actualDay;
         targetRow.actualEvening += ms.actualEvening;
         targetRow.actualNight += ms.actualNight;
+        targetRow.actualWeekend += ms.actualWeekend;
 
         for (var sl = 0; sl < allSlots.length; sl++) {
           var sid = allSlots[sl].id;
@@ -569,27 +607,30 @@
     };
   }
 
-  var W_TOTAL = 28;
-  var W_MAX   = 16;
-  var W_HOURS = 8;
-  var W_NIGHT = 20;
-  var W_EVE   = 10;
-  var W_DAY   = 8;
-  var W_SLOT  = 16;
+  var W_TOTAL   = 28;
+  var W_MAX     = 16;
+  var W_HOURS   = 8;
+  var W_NIGHT   = 20;
+  var W_EVE     = 10;
+  var W_DAY     = 8;
+  var W_SLOT    = 16;
+  var W_WEEKEND = 22;
 
   function computeSingleMemberCost(tracker, activeSlots) {
     var cost = 0;
-    var dTotal = tracker.actualShifts - tracker.targetShifts;
-    var dHours = tracker.actualHours - tracker.targetHours;
-    var dNight = tracker.actualNight - tracker.targetNight;
-    var dEve   = tracker.actualEvening - tracker.targetEvening;
-    var dDay   = tracker.actualDay - tracker.targetDay;
+    var dTotal   = tracker.actualShifts - tracker.targetShifts;
+    var dHours   = tracker.actualHours - tracker.targetHours;
+    var dNight   = tracker.actualNight - tracker.targetNight;
+    var dEve     = tracker.actualEvening - tracker.targetEvening;
+    var dDay     = tracker.actualDay - tracker.targetDay;
+    var dWeekend = tracker.actualWeekend - tracker.targetWeekend;
 
     cost += W_TOTAL * dTotal * dTotal;
     cost += W_HOURS * dHours * dHours;
     cost += W_NIGHT * dNight * dNight;
     cost += W_EVE * dEve * dEve;
     cost += W_DAY * dDay * dDay;
+    cost += W_WEEKEND * dWeekend * dWeekend;
 
     for (var s = 0; s < activeSlots.length; s++) {
       var sid = activeSlots[s].id;
@@ -620,25 +661,49 @@
       }
     }
 
+    // Kiểm tra ranh giới chuyển tháng (từ ngày cuối tháng trước sang ngày 1 tháng mới)
+    if (tracker.boundaryShifts && tracker.boundaryShifts.length > 0 && list.length > 0 && list[0].day === 1) {
+      var bList = tracker.boundaryShifts;
+      var firstCurr = list[0];
+      for (var bi = 0; bi < bList.length; bi++) {
+        var bShift = bList[bi];
+        if (bShift.slot.category === 'night' && firstCurr.slot.category === 'night') {
+          cost += 14;
+        }
+        var bGap = getGapMinutes(bShift.day, bShift.slot, firstCurr.day, firstCurr.slot);
+        if (bGap < 480) cost += 10;
+        else if (bGap < 720) cost += 3;
+      }
+    }
+
     return cost;
   }
 
-  function addShiftToTracker(tracker, day, slot, relaxedRest) {
+  function getTrackerAllShiftsForCheck(tracker) {
+    if (tracker.boundaryShifts && tracker.boundaryShifts.length > 0) {
+      return tracker.boundaryShifts.concat(tracker.shifts);
+    }
+    return tracker.shifts;
+  }
+
+  function addShiftToTracker(tracker, day, slot, relaxedRest, isWk) {
     tracker.actualShifts += 1;
     tracker.actualHours += slot.hours;
     if (slot.category === 'day') tracker.actualDay += 1;
     else if (slot.category === 'evening') tracker.actualEvening += 1;
     else tracker.actualNight += 1;
+    if (isWk) tracker.actualWeekend += 1;
     tracker.slotCounts[slot.id] = (tracker.slotCounts[slot.id] || 0) + 1;
     tracker.shifts.push({ day: day, slot: slot, relaxedRest: Boolean(relaxedRest) });
   }
 
-  function removeShiftFromTracker(tracker, day, slot) {
+  function removeShiftFromTracker(tracker, day, slot, isWk) {
     tracker.actualShifts -= 1;
     tracker.actualHours -= slot.hours;
     if (slot.category === 'day') tracker.actualDay -= 1;
     else if (slot.category === 'evening') tracker.actualEvening -= 1;
     else tracker.actualNight -= 1;
+    if (isWk) tracker.actualWeekend = Math.max(0, tracker.actualWeekend - 1);
     tracker.slotCounts[slot.id] = Math.max(0, (tracker.slotCounts[slot.id] || 0) - 1);
     for (var i = 0; i < tracker.shifts.length; i++) {
       if (tracker.shifts[i].day === day && tracker.shifts[i].slot.id === slot.id) {
@@ -676,12 +741,81 @@
     var activeSlots = getActiveSlots(settings.activeSlotIds, allSlots);
     var daysInMonth = State.getDaysInMonth(year, month);
 
+    var isWeekendByDay = {};
+    for (var dIdx = 1; dIdx <= daysInMonth; dIdx++) {
+      isWeekendByDay[dIdx] = isWeekendDay(year, month, dIdx);
+    }
+
     var baseStats = computeFairnessStats({
       state: state,
       year: year,
       month: month,
       entriesOverride: {}
     });
+
+    // Kiểm tra dữ liệu tháng liền trước (nếu có) để bù trừ ca cuối tuần T7/CN & giữ khoảng nghỉ chuyển tháng
+    var prevInfo = getPrevMonth(year, month);
+    var prevKey = State.getMonthKey(prevInfo.year, prevInfo.month);
+    var prevSchedule = state.schedules && state.schedules[prevKey];
+    var hasPrevData = false;
+    if (prevSchedule && prevSchedule.entries) {
+      var prevEKeys = Object.keys(prevSchedule.entries);
+      for (var pe = 0; pe < prevEKeys.length; pe++) {
+        if (prevSchedule.entries[prevEKeys[pe]] && prevSchedule.entries[prevEKeys[pe]].memberId) {
+          hasPrevData = true;
+          break;
+        }
+      }
+    }
+
+    var prevStats = null;
+    var boundaryByMember = {};
+    var adjustedWeekendTargets = {};
+
+    if (hasPrevData) {
+      prevStats = computeFairnessStats({
+        state: state,
+        year: prevInfo.year,
+        month: prevInfo.month,
+        entriesOverride: prevSchedule.entries
+      });
+
+      var prevLastDay = State.getDaysInMonth(prevInfo.year, prevInfo.month);
+      var prevKeys = Object.keys(prevSchedule.entries);
+      for (var pk = 0; pk < prevKeys.length; pk++) {
+        var pEnt = prevSchedule.entries[prevKeys[pk]];
+        if (pEnt && pEnt.memberId && pEnt.day === prevLastDay) {
+          var pSlot = getSlotById(pEnt.slotId, state);
+          if (pSlot) {
+            if (!boundaryByMember[pEnt.memberId]) boundaryByMember[pEnt.memberId] = [];
+            boundaryByMember[pEnt.memberId].push({ day: 0, slot: pSlot, relaxedRest: false });
+          }
+        }
+      }
+
+      // Tính định mức cuối tuần điều chỉnh (bù trừ chênh lệch dư/thiếu tháng trước) và chuẩn hóa tổng
+      var sumRawWk = 0;
+      for (var pi = 0; pi < personnel.length; pi++) {
+        var pm = personnel[pi];
+        var curMs = baseStats.memberMap[pm.id];
+        if (!curMs || curMs.activeWeekendDays <= 0) {
+          adjustedWeekendTargets[pm.id] = 0;
+          continue;
+        }
+        var prevMs = prevStats.memberMap[pm.id];
+        var prevDeltaWk = (prevMs && prevMs.activeDays > 0) ? prevMs.deltaWeekend : 0;
+        var rawTarget = Math.max(0, curMs.targetWeekend - prevDeltaWk);
+        adjustedWeekendTargets[pm.id] = rawTarget;
+        sumRawWk += rawTarget;
+      }
+
+      if (sumRawWk > 0) {
+        var scaleWk = baseStats.totalWeekendSlots / sumRawWk;
+        for (var pj = 0; pj < personnel.length; pj++) {
+          adjustedWeekendTargets[personnel[pj].id] *= scaleWk;
+        }
+      }
+    }
 
     var memberById = {};
     var trackers = {};
@@ -704,14 +838,17 @@
         targetDay: ms.targetDay,
         targetEvening: ms.targetEvening,
         targetNight: ms.targetNight,
+        targetWeekend: hasPrevData ? adjustedWeekendTargets[m.id] : ms.targetWeekend,
         targetBySlot: ms.targetBySlot,
         actualShifts: 0,
         actualHours: 0,
         actualDay: 0,
         actualEvening: 0,
         actualNight: 0,
+        actualWeekend: 0,
         slotCounts: slotCounts,
         shifts: [],
+        boundaryShifts: boundaryByMember[m.id] || [],
         individualCost: 0
       };
       trackers[m.id] = tr;
@@ -729,6 +866,7 @@
     });
 
     for (var day = 1; day <= daysInMonth; day++) {
+      var dayWk = isWeekendByDay[day];
       for (var sIdx = 0; sIdx < orderedSlots.length; sIdx++) {
         var slot = orderedSlots[sIdx];
         var key = State.entryKey(day, slot.id);
@@ -751,7 +889,7 @@
             relaxedRest: Boolean(prevEnt.relaxedRest),
             note: prevEnt.note || ''
           };
-          addShiftToTracker(trackers[prevEnt.memberId], day, slot, prevEnt.relaxedRest);
+          addShiftToTracker(trackers[prevEnt.memberId], day, slot, prevEnt.relaxedRest, dayWk);
         } else if (day < fromDay) {
           newEntries[key] = {
             day: day,
@@ -763,7 +901,7 @@
             note: ''
           };
         } else {
-          mutableCells.push({ day: day, slot: slot, key: key });
+          mutableCells.push({ day: day, slot: slot, key: key, isWeekend: dayWk });
         }
       }
     }
@@ -788,16 +926,16 @@
           year: year,
           month: month,
           absences: absences,
-          memberSlots: tr.shifts,
+          memberSlots: getTrackerAllShiftsForCheck(tr),
           minRestHours: minRestHours
         });
         if (check.hardViolations.length > 0) continue;
 
         var prevCost = tr.individualCost;
-        addShiftToTracker(tr, cell.day, cell.slot, false);
+        addShiftToTracker(tr, cell.day, cell.slot, false, cell.isWeekend);
         var nextCost = computeSingleMemberCost(tr, activeSlots);
         var delta = (nextCost - prevCost) + computeMaxAbsDeltaCost(trackersList);
-        removeShiftFromTracker(tr, cell.day, cell.slot);
+        removeShiftFromTracker(tr, cell.day, cell.slot, cell.isWeekend);
 
         if (delta < bestDelta) {
           bestDelta = delta;
@@ -819,17 +957,17 @@
             year: year,
             month: month,
             absences: absences,
-            memberSlots: fTr.shifts,
+            memberSlots: getTrackerAllShiftsForCheck(fTr),
             minRestHours: minRestHours
           });
           var onlyRestViolation = fCheck.hardViolations.length === 1 && fCheck.hardViolations[0].code === 'min_rest_gap';
           if (!onlyRestViolation) continue;
 
           var prevC = fTr.individualCost;
-          addShiftToTracker(fTr, cell.day, cell.slot, true);
+          addShiftToTracker(fTr, cell.day, cell.slot, true, cell.isWeekend);
           var nextC = computeSingleMemberCost(fTr, activeSlots);
           var fDelta = (nextC - prevC);
-          removeShiftFromTracker(fTr, cell.day, cell.slot);
+          removeShiftFromTracker(fTr, cell.day, cell.slot, cell.isWeekend);
 
           if (fCheck.minGapMinutes > bestFallbackGap ||
              (fCheck.minGapMinutes === bestFallbackGap && fDelta < bestFallbackDelta)) {
@@ -843,7 +981,7 @@
 
       if (bestMemberId) {
         var chosenTr = trackers[bestMemberId];
-        addShiftToTracker(chosenTr, cell.day, cell.slot, bestRelaxed);
+        addShiftToTracker(chosenTr, cell.day, cell.slot, bestRelaxed, cell.isWeekend);
         chosenTr.individualCost = computeSingleMemberCost(chosenTr, activeSlots);
         newEntries[cell.key] = {
           day: cell.day,
@@ -880,7 +1018,7 @@
     }
 
     if (assignedMutable.length > 1 && personnel.length > 1) {
-      var iterations = Math.min(2200, Math.max(800, assignedMutable.length * 8));
+      var iterations = Math.min(2400, Math.max(900, assignedMutable.length * 8));
       var currentMaxCost = computeMaxAbsDeltaCost(trackersList);
 
       for (var it = 0; it < iterations; it++) {
@@ -902,14 +1040,14 @@
             year: year,
             month: month,
             absences: absences,
-            memberSlots: trNew.shifts,
+            memberSlots: getTrackerAllShiftsForCheck(trNew),
             minRestHours: minRestHours
           });
           if (chkNew.hardViolations.length > 0) continue;
 
           var beforePair = trOld.individualCost + trNew.individualCost + currentMaxCost;
-          removeShiftFromTracker(trOld, cPick.day, cPick.slot);
-          addShiftToTracker(trNew, cPick.day, cPick.slot, false);
+          removeShiftFromTracker(trOld, cPick.day, cPick.slot, cPick.isWeekend);
+          addShiftToTracker(trNew, cPick.day, cPick.slot, false, cPick.isWeekend);
           var newCostOld = computeSingleMemberCost(trOld, activeSlots);
           var newCostNew = computeSingleMemberCost(trNew, activeSlots);
           var nextMaxCost = computeMaxAbsDeltaCost(trackersList);
@@ -922,8 +1060,8 @@
             entA.memberId = newId;
             entA.relaxedRest = false;
           } else {
-            removeShiftFromTracker(trNew, cPick.day, cPick.slot);
-            addShiftToTracker(trOld, cPick.day, cPick.slot, entA.relaxedRest);
+            removeShiftFromTracker(trNew, cPick.day, cPick.slot, cPick.isWeekend);
+            addShiftToTracker(trOld, cPick.day, cPick.slot, entA.relaxedRest, cPick.isWeekend);
           }
         } else {
           var cell1 = assignedMutable[Math.floor(rng() * assignedMutable.length)];
@@ -943,8 +1081,8 @@
           var oldRelaxed1 = e1.relaxedRest;
           var oldRelaxed2 = e2.relaxedRest;
 
-          removeShiftFromTracker(tr1, cell1.day, cell1.slot);
-          removeShiftFromTracker(tr2, cell2.day, cell2.slot);
+          removeShiftFromTracker(tr1, cell1.day, cell1.slot, cell1.isWeekend);
+          removeShiftFromTracker(tr2, cell2.day, cell2.slot, cell2.isWeekend);
 
           var chk1on2 = checkHardConstraints({
             member: m1,
@@ -953,7 +1091,7 @@
             year: year,
             month: month,
             absences: absences,
-            memberSlots: tr1.shifts,
+            memberSlots: getTrackerAllShiftsForCheck(tr1),
             minRestHours: minRestHours
           });
           var chk2on1 = checkHardConstraints({
@@ -963,18 +1101,18 @@
             year: year,
             month: month,
             absences: absences,
-            memberSlots: tr2.shifts,
+            memberSlots: getTrackerAllShiftsForCheck(tr2),
             minRestHours: minRestHours
           });
 
           if (chk1on2.hardViolations.length > 0 || chk2on1.hardViolations.length > 0) {
-            addShiftToTracker(tr1, cell1.day, cell1.slot, oldRelaxed1);
-            addShiftToTracker(tr2, cell2.day, cell2.slot, oldRelaxed2);
+            addShiftToTracker(tr1, cell1.day, cell1.slot, oldRelaxed1, cell1.isWeekend);
+            addShiftToTracker(tr2, cell2.day, cell2.slot, oldRelaxed2, cell2.isWeekend);
             continue;
           }
 
-          addShiftToTracker(tr1, cell2.day, cell2.slot, false);
-          addShiftToTracker(tr2, cell1.day, cell1.slot, false);
+          addShiftToTracker(tr1, cell2.day, cell2.slot, false, cell2.isWeekend);
+          addShiftToTracker(tr2, cell1.day, cell1.slot, false, cell1.isWeekend);
           var c1 = computeSingleMemberCost(tr1, activeSlots);
           var c2 = computeSingleMemberCost(tr2, activeSlots);
           var swapMaxCost = computeMaxAbsDeltaCost(trackersList);
@@ -989,10 +1127,10 @@
             e1.relaxedRest = false;
             e2.relaxedRest = false;
           } else {
-            removeShiftFromTracker(tr1, cell2.day, cell2.slot);
-            removeShiftFromTracker(tr2, cell1.day, cell1.slot);
-            addShiftToTracker(tr1, cell1.day, cell1.slot, oldRelaxed1);
-            addShiftToTracker(tr2, cell2.day, cell2.slot, oldRelaxed2);
+            removeShiftFromTracker(tr1, cell2.day, cell2.slot, cell2.isWeekend);
+            removeShiftFromTracker(tr2, cell1.day, cell1.slot, cell1.isWeekend);
+            addShiftToTracker(tr1, cell1.day, cell1.slot, oldRelaxed1, cell1.isWeekend);
+            addShiftToTracker(tr2, cell2.day, cell2.slot, oldRelaxed2, cell2.isWeekend);
           }
         }
       }
@@ -1008,7 +1146,9 @@
     return {
       entries: newEntries,
       stats: finalStats,
-      warnings: warnings
+      warnings: warnings,
+      usedPrevMonth: hasPrevData,
+      prevMonthKey: hasPrevData ? prevKey : null
     };
   }
 
@@ -1016,6 +1156,8 @@
     getAllSlots: getAllSlots,
     getSlotById: getSlotById,
     getActiveSlots: getActiveSlots,
+    isWeekendDay: isWeekendDay,
+    getPrevMonth: getPrevMonth,
     getAbsInterval: getAbsInterval,
     getGapMinutes: getGapMinutes,
     isFamilyExemptOnSlot: isFamilyExemptOnSlot,

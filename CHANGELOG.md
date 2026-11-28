@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0] - 2026-11-28
+
+### Tối ưu Giao diện Mobile & Thuật toán Liên tháng
+- **Gom nút Sao lưu & Xuất/In sang Tab `4. Thông tin`:** Chuyển các nút *CSV Tổng hợp*, *Sao lưu JSON*, *Nhập JSON* và *In lịch* từ thanh trên cùng xuống khối riêng ở đầu Tab `4. Thông tin`.
+- **Topbar gọn nhẹ cho Mobile:** Rút gọn nhãn nút (`Tạo lịch`, `Cân đối`, icon `↶`/`↷` cho Hoàn tác/Làm lại trên màn hình nhỏ) và gộp nút chuyển giao diện Sáng/Tối lên hàng tiêu đề.
+- **KPI siêu gọn & Tự ẩn:** Thu nhỏ dải KPI thành 4 ô mảnh, ẩn hoàn toàn khi đang ở Tab `3. Quản lý` và `4. Thông tin`, kèm tự cuộn lên đầu trang khi chuyển tab trên mobile.
+- **Khối Expandable tại Tab `3. Quản lý`:** Form thêm quân nhân và thêm lịch nghỉ chỉ bung ra khi bấm `+ Thêm`; hai khối *Quản lý Nghỉ phép & Công tác* và *Cấu hình Ca trực & Thời gian nghỉ* mặc định thu gọn dạng thẻ mở rộng.
+- **Cân bằng Cuối tuần (T7/CN) Liên tháng & Ranh giới chuyển tháng:** Tự động kiểm tra dữ liệu tháng liền trước (nếu có) để bù trừ số ca cuối tuần cho người trực nhiều/ít ở tháng trước, kiểm tra đủ giờ nghỉ qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới, hiển thị cột Cuối tuần (T7/CN) tại Tab `2. Tổng hợp`, nâng `tests/verify.js` lên 17/17 PASS và tăng `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0`.
+
 ## [1.1.0] - 2026-11-28
 
 ### Tính năng mới & Cải tiến UI/UX
