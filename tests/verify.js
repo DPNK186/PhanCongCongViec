@@ -365,11 +365,11 @@ test('14. Independent per-menu CSV builders include UTF-8 BOM and expected secti
   assert(csvSch.indexOf('LỊCH GÁC THÁNG 11/2026') !== -1);
   assert(csvSlotC.indexOf('Tích lũy') !== -1);
   assert(csvFair.indexOf('BẢNG ĐỊNH MỨC QUY ĐỔI') !== -1);
-  assert(csvPers.indexOf('id,name,group,dutyStartDate,dutyEndDate,note') !== -1);
+  assert(csvPers.indexOf('id;name;group;dutyStartDate;dutyEndDate;note') !== -1);
   assert(csvAbs.indexOf('Việc riêng') !== -1);
 });
 
-// 15. Nhập CSV quân nhân mass edit (cập nhật theo id, thêm mới, alias tiếng Việt, ngày DD/MM/YYYY, dấu phẩy trong ngoặc kép)
+// 15. Nhập CSV quân nhân mass edit (hỗ trợ cả dấu ',' lẫn ';', alias tiếng Việt, ngày DD/MM/YYYY, dấu phẩy trong ngoặc kép)
 test('15. Personnel CSV mass-edit import updates existing IDs and adds new profiles safely', function () {
   var st = State.createDefaultState(2026, 11);
   var csvInput = '\uFEFFid,name,group,dutyStartDate,dutyEndDate,note\r\n'
@@ -387,6 +387,12 @@ test('15. Personnel CSV mass-edit import updates existing IDs and adds new profi
   assert.strictEqual(parsed.personnel[0].note, 'Ghi chú, có dấu phẩy');
   assert.strictEqual(parsed.personnel[13].group, 'family_even');
   assert.strictEqual(parsed.personnel[13].dutyStartDate, '2026-11-15');
+
+  // Kiểm tra thêm nhập lại từ file CSV phân cách bằng ';' (mặc định Excel VN), có giá trị chứa ';' được bọc ngoặc kép
+  var exportedSemi = Export.buildPersonnelCSV(st).replace('Nguyễn Văn An', '"Nguyễn Văn An (Excel ;)"');
+  var parsedSemi = Export.parsePersonnelCSV(exportedSemi, st.personnel);
+  assert.strictEqual(parsedSemi.ok, true);
+  assert.strictEqual(parsedSemi.personnel[0].name, 'Nguyễn Văn An (Excel ;)');
 });
 
 // 16. Cân bằng cuối tuần (T7/CN) liên tháng dựa trên dữ liệu tháng liền trước

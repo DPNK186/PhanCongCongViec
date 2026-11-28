@@ -8,6 +8,7 @@
 - **KPI siêu gọn & Tự ẩn:** Thu nhỏ dải KPI thành 4 ô mảnh, ẩn hoàn toàn khi đang ở Tab `3. Quản lý` và `4. Thông tin`, kèm tự cuộn lên đầu trang khi chuyển tab trên mobile.
 - **Khối Expandable tại Tab `3. Quản lý`:** Form thêm quân nhân và thêm lịch nghỉ chỉ bung ra khi bấm `+ Thêm`; hai khối *Quản lý Nghỉ phép & Công tác* và *Cấu hình Ca trực & Thời gian nghỉ* mặc định thu gọn dạng thẻ mở rộng.
 - **Cân bằng Cuối tuần (T7/CN) Liên tháng & Ranh giới chuyển tháng:** Tự động kiểm tra dữ liệu tháng liền trước (nếu có) để bù trừ số ca cuối tuần cho người trực nhiều/ít ở tháng trước, kiểm tra đủ giờ nghỉ qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới, hiển thị cột Cuối tuần (T7/CN) tại Tab `2. Tổng hợp`, nâng `tests/verify.js` lên 17/17 PASS và tăng `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0`.
+- **Sửa tách cột CSV trên Excel Việt Nam:** Chuyển dấu phân cách xuất CSV sang `;` (chuẩn Regional Settings Việt Nam) kết hợp UTF-8 BOM, đồng thời nâng cấp bộ nhập CSV tự động nhận diện `;`, `,` và `Tab`.
 
 ## [1.1.0] - 2026-11-28
 

@@ -21,24 +21,57 @@
 })(typeof self !== 'undefined' ? self : this, function (Constants, State, Scheduler) {
   'use strict';
 
+  var DEFAULT_CSV_DELIMITER = ';';
+
   function csvEscape(val) {
     var s = val === null || val === undefined ? '' : String(val);
-    if (/[",\r\n]/.test(s)) {
+    if (/[";,\r\n\t]/.test(s)) {
       return '"' + s.replace(/"/g, '""') + '"';
     }
     return s;
   }
 
-  function csvRow(arr) {
-    return arr.map(csvEscape).join(',');
+  function csvRow(arr, delimiter) {
+    var sep = delimiter || DEFAULT_CSV_DELIMITER;
+    return arr.map(csvEscape).join(sep);
+  }
+
+  function detectCSVDelimiter(cleanText) {
+    var firstLine = '';
+    var inQ = false;
+    for (var i = 0; i < cleanText.length; i++) {
+      var c = cleanText[i];
+      if (c === '"') inQ = !inQ;
+      else if ((c === '\r' || c === '\n') && !inQ) break;
+      firstLine += c;
+    }
+    var countSemi = 0;
+    var countComma = 0;
+    var countTab = 0;
+    inQ = false;
+    for (var j = 0; j < firstLine.length; j++) {
+      var ch = firstLine[j];
+      if (ch === '"') inQ = !inQ;
+      else if (!inQ) {
+        if (ch === ';') countSemi++;
+        else if (ch === ',') countComma++;
+        else if (ch === '\t') countTab++;
+      }
+    }
+    if (countSemi >= countComma && countSemi > 0 && countSemi >= countTab) return ';';
+    if (countTab > countComma && countTab > countSemi) return '\t';
+    return ',';
   }
 
   /**
-   * Bộ đọc CSV chuẩn RFC-4180 (xử lý UTF-8 BOM, dấu ngoặc kép chứa dấu phẩy, xuống dòng CRLF/LF).
+   * Bộ đọc CSV chuẩn RFC-4180: hỗ trợ UTF-8 BOM, tự nhận diện dấu phân cách (';', ',', Tab),
+   * bỏ qua dòng chỉ thị 'sep=...' nếu có, xử lý dấu ngoặc kép và CRLF/LF.
    */
   function parseCSV(text) {
     if (!text || typeof text !== 'string') return [];
     var clean = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+    clean = clean.replace(/^sep=[,;\t]\r?\n/i, '');
+    var delim = detectCSVDelimiter(clean);
     var rows = [];
     var row = [];
     var field = '';
@@ -60,7 +93,7 @@
       } else {
         if (ch === '"') {
           inQuotes = true;
-        } else if (ch === ',') {
+        } else if (ch === delim) {
           row.push(field);
           field = '';
         } else if (ch === '\r') {
