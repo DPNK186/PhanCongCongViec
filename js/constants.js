@@ -14,7 +14,7 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.5.0';
   var APP_AUTHOR = 'ĐPNE03';
   var APP_RELEASE_DATE = '2026-12-06';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
@@ -145,6 +145,20 @@
     theme: 'light'
   };
 
+  /**
+   * Cấu hình đồng bộ Google Drive (appDataFolder) kết hợp Cloudflare Worker OAuth proxy.
+   * Dùng chung OAuth Client công khai & Worker với hệ sinh thái ĐPNE03 nhưng tách biệt hoàn toàn
+   * bằng tên tệp backup riêng và prefix LocalStorage riêng (lich_gac_gd_).
+   */
+  var SYNC_CONFIG = {
+    googleClientId: '425147321997-ojjgks40prnbj1npse9c7o4jqjms4gp9.apps.googleusercontent.com',
+    oauthWorkerUrl: 'https://fuel-tracker-dpne03.dpn-e103a.workers.dev',
+    scopes: 'https://www.googleapis.com/auth/drive.appdata',
+    backupFileName: 'lich_gac_backup_enc.json',
+    storagePrefix: 'lich_gac_gd_',
+    minPassphraseLength: 6
+  };
+
   return {
     APP_NAME: APP_NAME,
     APP_VERSION: APP_VERSION,
@@ -164,6 +178,7 @@
     PERSONNEL_STATUSES: PERSONNEL_STATUSES,
     PERSONNEL_EXTRA_FIELDS: PERSONNEL_EXTRA_FIELDS,
     WEEKDAY_VI: WEEKDAY_VI,
-    DEFAULT_SETTINGS: DEFAULT_SETTINGS
+    DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+    SYNC_CONFIG: SYNC_CONFIG
   };
 });

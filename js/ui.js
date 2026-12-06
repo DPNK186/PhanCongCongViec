@@ -992,6 +992,117 @@
     if (restSel) restSel.value = String(settings.minRestHours);
   }
 
+  function formatDateTimeVN(isoStr) {
+    if (!isoStr) return 'Chưa có';
+    var d = new Date(isoStr);
+    if (isNaN(d.getTime())) return String(isoStr);
+    return State.pad2(d.getDate()) + '/' + State.pad2(d.getMonth() + 1) + '/' + d.getFullYear()
+      + ' ' + State.pad2(d.getHours()) + ':' + State.pad2(d.getMinutes());
+  }
+
+  function renderCloudSyncCard(ctx) {
+    var SyncMod = (typeof window !== 'undefined' && window.GuardApp && window.GuardApp.Sync) ? window.GuardApp.Sync : null;
+    if (!SyncMod) return '';
+
+    var st = SyncMod.getStatus();
+    var savedPass = SyncMod.getSavedPassphrase();
+    var showPass = Boolean(ctx.uiState && ctx.uiState.showSyncPassphrase);
+
+    var badgesHtml = '';
+    if (!st.supported) {
+      badgesHtml += '<span class="badge badge-warn">Không khả dụng trên môi trường này</span>';
+    } else if (!st.online) {
+      badgesHtml += '<span class="badge badge-warn">Đang ngoại tuyến</span>';
+    } else if (st.connected) {
+      badgesHtml += '<span class="badge badge-ok">Đã kết nối Google Drive</span>';
+      if (st.workerEnabled && st.hasRefreshToken) {
+        badgesHtml += '<span class="badge badge-even">Gia hạn tự động (Worker)</span>';
+      }
+    } else {
+      badgesHtml += '<span class="badge badge-std">Chưa kết nối</span>';
+    }
+
+    badgesHtml += '<span class="badge badge-std">' + Icons.svg('shield', { size: 13 }) + ' AES-256-GCM</span>';
+    if (st.autoSyncReady) {
+      badgesHtml += '<span class="badge badge-ok">Auto-Sync nền (1 giờ)</span>';
+    }
+    if (st.hasConflictPending) {
+      badgesHtml += '<span class="badge badge-danger">Có xung đột — Cần xử lý thủ công</span>';
+    } else if (st.hasUnsyncedChanges) {
+      badgesHtml += '<span class="badge badge-warn">Có thay đổi chưa đồng bộ</span>';
+    }
+
+    var bodyHtml = '';
+    if (!st.supported) {
+      bodyHtml = '<div class="alert-box alert-info">' + escapeHtml(st.unsupportedReason) + '</div>';
+    } else {
+      var disabledAttr = (st.busy || !st.online) ? ' disabled' : '';
+      var syncActionsDisabled = (st.busy || !st.online || !st.connected) ? ' disabled' : '';
+
+      if (st.hasConflictPending) {
+        bodyHtml += '<div class="alert-box alert-warn" style="margin-bottom:10px">'
+          + 'Auto-Sync nền phát hiện cả máy này và Google Drive đều có thay đổi. '
+          + 'Hệ thống đã dừng an toàn — hãy bấm <strong>Đồng bộ ngay</strong> để chọn bản cần giữ.'
+          + '</div>';
+      }
+
+      bodyHtml += '<p class="sync-meta-line">'
+        + '<strong>Lần đồng bộ gần nhất:</strong> ' + escapeHtml(formatDateTimeVN(st.lastSyncedAt))
+        + ' · <strong>Tệp trên Drive:</strong> <code>' + escapeHtml(st.backupFileName) + '</code>'
+        + '</p>';
+
+      bodyHtml += '<div class="sync-pass-box">'
+        + '  <label for="sync-passphrase-input" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:6px">'
+        + Icons.svg('key', { size: 14 }) + ' Mật khẩu mã hóa đầu-cuối (tối thiểu 6 ký tự)</label>'
+        + '  <div class="sync-pass-row">'
+        + '    <div class="sync-pass-wrap">'
+        + '      <input type="' + (showPass ? 'text' : 'password') + '" id="sync-passphrase-input" '
+        + '        autocomplete="off" placeholder="Nhập cùng một mật khẩu trên các máy của bạn..." '
+        + '        value="' + escapeHtml(savedPass) + '">'
+        + '      <button type="button" class="sync-pass-toggle" data-action="sync-toggle-pass" '
+        + '        title="' + (showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu') + '" '
+        + '        aria-label="' + (showPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu') + '">'
+        + Icons.svg(showPass ? 'eyeOff' : 'eye', { size: 16 })
+        + '      </button>'
+        + '    </div>'
+        + '  </div>'
+        + '  <label class="sync-remember-label">'
+        + '    <input type="checkbox" id="sync-remember-pass"' + (st.rememberPassphrase ? ' checked' : '') + '>'
+        + '    <span>Ghi nhớ mật khẩu trên thiết bị này (chỉ bật trên máy cá nhân)</span>'
+        + '  </label>'
+        + '  <p class="sync-note">Dữ liệu được mã hóa ngay trên máy bằng Web Crypto (PBKDF2-SHA256 + AES-256-GCM) trước khi gửi lên Google Drive. Nếu quên mật khẩu, bản cũ trên Drive sẽ không giải mã được.</p>'
+        + '</div>';
+
+      bodyHtml += '<div class="about-actions-grid">';
+      if (!st.connected) {
+        bodyHtml += '<button type="button" class="btn btn-primary" data-action="sync-login"' + disabledAttr + '>'
+          + Icons.svg('cloud', { size: 15 }) + ' <span>Kết nối Google Drive</span></button>';
+      } else {
+        bodyHtml += '<button type="button" class="btn btn-primary" data-action="sync-smart"' + syncActionsDisabled + '>'
+          + Icons.svg('refresh', { size: 15 }) + ' <span>' + (st.busy ? 'Đang đồng bộ...' : 'Đồng bộ ngay') + '</span></button>';
+        bodyHtml += '<button type="button" class="btn btn-secondary" data-action="sync-push"' + syncActionsDisabled + '>'
+          + Icons.svg('upload', { size: 15 }) + ' <span>Đẩy lên Drive</span></button>';
+        bodyHtml += '<button type="button" class="btn btn-outline" data-action="sync-pull"' + syncActionsDisabled + '>'
+          + Icons.svg('download', { size: 15 }) + ' <span>Tải từ Drive</span></button>';
+        bodyHtml += '<button type="button" class="btn btn-danger-outline" data-action="sync-logout"' + (st.busy ? ' disabled' : '') + '>'
+          + Icons.svg('logOut', { size: 15 }) + ' <span>Ngắt kết nối</span></button>';
+      }
+      bodyHtml += '</div>';
+    }
+
+    return ''
+      + '<div class="card sync-card">'
+      + '  <div class="card-header">'
+      + '    <div>'
+      + '      <h2 class="card-title">' + Icons.svg('cloud', { size: 18 }) + ' Đồng bộ Google Drive (Mã hóa đầu-cuối)</h2>'
+      + '      <p class="card-desc">Đồng bộ lịch gác, danh sách quân nhân và cấu hình ca giữa các thiết bị qua thư mục riêng tư <code>appDataFolder</code>.</p>'
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="sync-status-row">' + badgesHtml + '</div>'
+      + bodyHtml
+      + '</div>';
+  }
+
   function renderAboutPanel(ctx, stats) {
     var container = document.getElementById('about-panel-content');
     if (!container) return;
@@ -1010,6 +1121,7 @@
       : (pwaStatus.swSupported ? 'Đang khởi tạo Service Worker...' : 'Chạy từ file cục bộ (file://) bằng LocalStorage và IndexedDB');
 
     container.innerHTML = ''
+      + renderCloudSyncCard(ctx)
       + '<div class="card">'
       + '  <div class="card-header">'
       + '    <div>'
@@ -1474,6 +1586,41 @@
     openModal('Chi tiết trực theo khung giờ', html);
   }
 
+  function openSyncConflictModal(conflictInfo) {
+    var local = (conflictInfo && conflictInfo.local) || {};
+    var cloud = (conflictInfo && conflictInfo.cloud) || {};
+    var localMeta = local.meta || {};
+    var cloudMeta = cloud.meta || {};
+
+    var reasonText = conflictInfo && conflictInfo.reason === 'first_sync_both_have_data'
+      ? 'Thiết bị này và Google Drive đều đang có dữ liệu. Hãy chọn bản bạn muốn giữ làm bản chính.'
+      : 'Cả máy này và bản trên Google Drive đều có thay đổi kể từ lần đồng bộ gần nhất. Hãy chọn bản muốn giữ lại.';
+
+    var html = '<div class="alert-box alert-warn">' + escapeHtml(reasonText) + '</div>'
+      + '<div class="sync-conflict-grid">'
+      + '  <div class="sync-conflict-box">'
+      + '    <h4>Bản trên máy này</h4>'
+      + '    <p><strong>Cập nhật:</strong> ' + escapeHtml(formatDateTimeVN(local.updatedAt)) + '</p>'
+      + '    <p><strong>Số tháng có lịch:</strong> ' + escapeHtml(localMeta.monthsCount !== undefined ? localMeta.monthsCount : '-') + '</p>'
+      + '    <p><strong>Quân số:</strong> ' + escapeHtml(localMeta.personnelCount !== undefined ? localMeta.personnelCount : '-') + ' người</p>'
+      + '  </div>'
+      + '  <div class="sync-conflict-box">'
+      + '    <h4>Bản mã hóa trên Drive</h4>'
+      + '    <p><strong>Cập nhật:</strong> ' + escapeHtml(formatDateTimeVN(cloud.updatedAt)) + '</p>'
+      + '    <p><strong>Số tháng có lịch:</strong> ' + escapeHtml(cloudMeta.monthsCount !== undefined ? cloudMeta.monthsCount : '-') + '</p>'
+      + '    <p><strong>Quân số:</strong> ' + escapeHtml(cloudMeta.personnelCount !== undefined ? cloudMeta.personnelCount : '-') + ' người</p>'
+      + '  </div>'
+      + '</div>'
+      + '<p class="sync-note">Mẹo: Nếu bạn chọn tải bản Drive về máy, phiên bản hiện tại vẫn được lưu vào ngăn xếp <strong>Hoàn tác (Ctrl+Z)</strong> trong phiên này.</p>'
+      + '<div class="toolbar-right" style="margin-top:14px">'
+      + '  <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
+      + '  <button type="button" class="btn btn-outline" data-action="modal-sync-use-cloud">Tải bản Drive về máy</button>'
+      + '  <button type="button" class="btn btn-primary" data-action="modal-sync-use-local">Đẩy bản máy này lên Drive</button>'
+      + '</div>';
+
+    openModal('Phát hiện xung đột đồng bộ', html);
+  }
+
   return {
     escapeHtml: escapeHtml,
     showToast: showToast,
@@ -1489,6 +1636,7 @@
     openEditMemberModal: openEditMemberModal,
     openSlotDetailModal: openSlotDetailModal,
     openDuplicateNameModal: openDuplicateNameModal,
-    openPersonnelImportPreviewModal: openPersonnelImportPreviewModal
+    openPersonnelImportPreviewModal: openPersonnelImportPreviewModal,
+    openSyncConflictModal: openSyncConflictModal
   };
 });

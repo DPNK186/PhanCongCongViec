@@ -12,6 +12,7 @@
   var Scheduler = GuardApp.Scheduler;
   var Advisory = GuardApp.Advisory;
   var Export = GuardApp.Export;
+  var Sync = GuardApp.Sync;
   var UI = GuardApp.UI;
   var PWA = GuardApp.PWA;
 
@@ -30,7 +31,9 @@
     batchDrafts: {},
     showDeletedPersonnel: false,
     pendingAddMember: null,
-    pendingCsvImport: null
+    pendingCsvImport: null,
+    showSyncPassphrase: false,
+    pendingSyncConflict: null
   };
   var currentStats = null;
 
@@ -50,10 +53,29 @@
     history.push(appState);
     mutatorFn(appState);
     State.saveState(appState);
+    if (Sync) Sync.markLocalChanged();
     refreshUI();
     if (toastMessage) {
       UI.showToast(toastMessage, toastType || 'success');
     }
+  }
+
+  function getSyncPassphraseFromUI() {
+    var input = document.getElementById('sync-passphrase-input');
+    var rememberEl = document.getElementById('sync-remember-pass');
+    var pass = input ? input.value : (Sync ? Sync.getSavedPassphrase() : '');
+    var remember = rememberEl ? Boolean(rememberEl.checked) : (Sync ? Sync.isRememberPassphrase() : false);
+    if (Sync) {
+      Sync.setPassphrase(pass, remember);
+    }
+    return pass;
+  }
+
+  function applyPulledState(cleanState) {
+    history.push(appState);
+    appState = cleanState;
+    State.saveState(appState);
+    refreshUI();
   }
 
   function switchTab(tabId) {
@@ -1028,6 +1050,82 @@
           window.print();
           return;
         }
+        if (act === 'sync-toggle-pass') {
+          getSyncPassphraseFromUI();
+          uiState.showSyncPassphrase = !uiState.showSyncPassphrase;
+          refreshUI();
+          var passEl = document.getElementById('sync-passphrase-input');
+          if (passEl) passEl.focus();
+          return;
+        }
+        if (act === 'sync-login' && Sync) {
+          getSyncPassphraseFromUI();
+          Sync.login().then(function (res) {
+            if (res && res.ok) {
+              UI.showToast('Đã kết nối Google Drive thành công.', 'success');
+              Sync.warmupWorker(true);
+            } else {
+              UI.showToast((res && res.error) || 'Không thể kết nối Google Drive.', 'error');
+            }
+            refreshUI();
+          });
+          return;
+        }
+        if (act === 'sync-logout' && Sync) {
+          if (!window.confirm('Ngắt kết nối tài khoản Google Drive khỏi thiết bị này? (Dữ liệu trên máy và trên Drive vẫn được giữ nguyên).')) {
+            return;
+          }
+          Sync.logout();
+          UI.showToast('Đã ngắt kết nối Google Drive.', 'info');
+          refreshUI();
+          return;
+        }
+        if (act === 'sync-smart' && Sync) {
+          var passSmart = getSyncPassphraseFromUI();
+          Sync.smartSync(appState, passSmart).then(function (res) {
+            if (res.action === 'pushed') {
+              UI.showToast('Đã mã hóa và đẩy bản sao lưu mới nhất lên Google Drive.', 'success');
+            } else if (res.action === 'pulled') {
+              applyPulledState(res.state);
+              UI.showToast('Đã tải và giải mã dữ liệu mới nhất từ Google Drive.', 'success');
+            } else if (res.action === 'up_to_date') {
+              UI.showToast('Dữ liệu trên máy và Google Drive đã đồng bộ.', 'info');
+            } else if (res.action === 'conflict') {
+              uiState.pendingSyncConflict = res;
+              UI.openSyncConflictModal(res);
+            }
+            refreshUI();
+          }).catch(function (err) {
+            UI.showToast(err && err.message ? err.message : 'Đồng bộ Google Drive thất bại.', 'error');
+            refreshUI();
+          });
+          return;
+        }
+        if (act === 'sync-push' && Sync) {
+          var passPush = getSyncPassphraseFromUI();
+          Sync.pushEncryptedState(appState, passPush).then(function () {
+            UI.showToast('Đã mã hóa (AES-256-GCM) và đẩy dữ liệu lên Google Drive.', 'success');
+            refreshUI();
+          }).catch(function (err) {
+            UI.showToast(err && err.message ? err.message : 'Đẩy dữ liệu lên Drive thất bại.', 'error');
+            refreshUI();
+          });
+          return;
+        }
+        if (act === 'sync-pull' && Sync) {
+          var passPull = getSyncPassphraseFromUI();
+          if (!window.confirm('Tải bản mã hóa từ Google Drive về máy này? (Bản hiện tại vẫn có thể hoàn tác bằng Ctrl+Z trong phiên này).')) {
+            return;
+          }
+          Sync.pullEncryptedState(passPull).then(function (res) {
+            applyPulledState(res.state);
+            UI.showToast('Đã giải mã và khôi phục dữ liệu từ Google Drive.', 'success');
+          }).catch(function (err) {
+            UI.showToast(err && err.message ? err.message : 'Tải dữ liệu từ Drive thất bại.', 'error');
+            refreshUI();
+          });
+          return;
+        }
       }
 
       if (e.target.id === 'btn-pwa-check-update' && PWA) {
@@ -1048,6 +1146,24 @@
           UI.showToast('Đã hiển thị hướng dẫn / hộp thoại lưu ứng dụng ở đầu trang.', 'info');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
+      }
+    });
+
+    // Sync passphrase input & remember toggle (delegated inside panel-about)
+    document.getElementById('panel-about').addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'sync-passphrase-input' && Sync) {
+        var rememberEl = document.getElementById('sync-remember-pass');
+        Sync.setPassphrase(e.target.value, rememberEl ? Boolean(rememberEl.checked) : Sync.isRememberPassphrase());
+      }
+    });
+
+    document.getElementById('panel-about').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'sync-remember-pass' && Sync) {
+        var passEl = document.getElementById('sync-passphrase-input');
+        Sync.setPassphrase(passEl ? passEl.value : Sync.getSavedPassphrase(), Boolean(e.target.checked));
+        UI.showToast(e.target.checked
+          ? 'Đã bật ghi nhớ mật khẩu mã hóa trên thiết bị này.'
+          : 'Đã tắt ghi nhớ mật khẩu (chỉ giữ tạm trong phiên mở tab).', 'info');
       }
     });
 
@@ -1268,6 +1384,32 @@
           : 'Đã nhập CSV: cập nhật ' + applied.updatedCount
             + ', gộp trùng tên ' + applied.mergedCount
             + ', thêm mới ' + applied.addedCount + ' người.');
+      } else if (action === 'modal-sync-use-local' && Sync) {
+        var conflictLocal = uiState.pendingSyncConflict;
+        uiState.pendingSyncConflict = null;
+        UI.closeModal();
+        var passL = getSyncPassphraseFromUI();
+        var knownId = conflictLocal && conflictLocal.cloud ? conflictLocal.cloud.fileId : null;
+        Sync.pushEncryptedState(appState, passL, knownId).then(function () {
+          UI.showToast('Đã mã hóa và đẩy bản trên máy này lên Google Drive.', 'success');
+          refreshUI();
+        }).catch(function (err) {
+          UI.showToast(err && err.message ? err.message : 'Đẩy dữ liệu lên Drive thất bại.', 'error');
+          refreshUI();
+        });
+      } else if (action === 'modal-sync-use-cloud' && Sync) {
+        var conflictCloud = uiState.pendingSyncConflict;
+        uiState.pendingSyncConflict = null;
+        UI.closeModal();
+        var passC = getSyncPassphraseFromUI();
+        var preloaded = conflictCloud && conflictCloud.cloud ? conflictCloud.cloud.raw : null;
+        Sync.pullEncryptedState(passC, preloaded).then(function (res) {
+          applyPulledState(res.state);
+          UI.showToast('Đã giải mã và tải bản từ Google Drive về máy này.', 'success');
+        }).catch(function (err) {
+          UI.showToast(err && err.message ? err.message : 'Tải dữ liệu từ Drive thất bại.', 'error');
+          refreshUI();
+        });
       }
     });
 
@@ -1373,6 +1515,64 @@
 
     if (PWA) {
       PWA.init();
+    }
+
+    if (Sync && Sync.isEnvironmentSupported()) {
+      var runAutoSyncTick = function () {
+        if (!navigator.onLine) return Promise.resolve();
+        return Sync.runBackgroundAutoSync(
+          function () { return appState; },
+          function (pulledState) {
+            applyPulledState(pulledState);
+            UI.showToast('Auto-Sync: Đã tự động tải bản dữ liệu mới nhất từ Google Drive.', 'info');
+          }
+        ).then(function (res) {
+          if (res && res.synced && res.action === 'pushed') {
+            UI.showToast('Auto-Sync: Đã tự động sao lưu mã hóa lên Google Drive.', 'info');
+          }
+        });
+      };
+
+      var bootstrapOnlineServices = function (forceWarmup) {
+        if (!navigator.onLine) return;
+        Sync.warmupWorker(Boolean(forceWarmup)).then(function () {
+          return runAutoSyncTick();
+        });
+      };
+
+      // Chạy ngay khi khởi động app
+      bootstrapOnlineServices(true);
+
+      // Khi có mạng trở lại
+      window.addEventListener('online', function () {
+        bootstrapOnlineServices(true);
+        if (uiState.activeTab === 'about') refreshUI();
+      });
+
+      window.addEventListener('offline', function () {
+        if (uiState.activeTab === 'about') refreshUI();
+      });
+
+      // Khi người dùng quay lại tab / mở lại PWA
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          bootstrapOnlineServices(false);
+        }
+      });
+
+      // Kiểm tra định kỳ mỗi 15 phút nếu mở app liên tục (chỉ sync thực tế khi đã đủ >= 1 giờ)
+      setInterval(function () {
+        if (document.visibilityState === 'visible' && navigator.onLine) {
+          runAutoSyncTick();
+        }
+      }, 15 * 60 * 1000);
+
+      window.addEventListener('lich-gac-sync-updated', function () {
+        var activeEl = document.activeElement;
+        if (uiState.activeTab === 'about' && (!activeEl || activeEl.id !== 'sync-passphrase-input')) {
+          refreshUI();
+        }
+      });
     }
 
     if (!hasLocal) {

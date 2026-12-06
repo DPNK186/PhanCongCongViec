@@ -13,9 +13,12 @@ var Personnel = require('../js/personnel.js');
 var Scheduler = require('../js/scheduler.js');
 var Advisory = require('../js/advisory.js');
 var Export = require('../js/export.js');
+var Crypto = require('../js/crypto.js');
+var Sync = require('../js/sync.js');
 
 var passed = 0;
 var failed = 0;
+var asyncQueue = [];
 
 function test(name, fn) {
   try {
@@ -26,6 +29,10 @@ function test(name, fn) {
     failed++;
     console.error('[FAIL] ' + name + ' -> ' + err.message);
   }
+}
+
+function testAsync(name, fn) {
+  asyncQueue.push({ name: name, fn: fn });
 }
 
 function assertAllHardConstraintsClean(state, year, month, entries) {
@@ -627,7 +634,164 @@ test('25. First-time CSV import auto hard-deletes default sample roster and assi
   assert.strictEqual(applied.personnel[0].meta.unit, 'Đại đội 1');
 });
 
-console.log('\n--- KẾT QUẢ KIỂM THỬ: ' + passed + ' PASS / ' + failed + ' FAIL ---');
-if (failed > 0) {
-  process.exit(1);
-}
+// 26. Sync: Phân loại hành động đồng bộ (push/pull/up_to_date/conflict) & cô lập prefix localStorage
+test('26. Sync classifySyncAction handles all states & isolates lich_gac_gd_ storage prefix', function () {
+  var keyNames = Object.keys(Sync.KEYS);
+  assert(keyNames.length >= 8, 'Sync.KEYS must be defined');
+  for (var i = 0; i < keyNames.length; i++) {
+    assert(Sync.KEYS[keyNames[i]].indexOf('lich_gac_gd_') === 0, 'Key ' + keyNames[i] + ' must have lich_gac_gd_ prefix');
+  }
+
+  assert.strictEqual(Sync.classifySyncAction({ hasCloud: false }).action, 'push');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    lastCloudUpdatedAt: null,
+    hasUnsyncedLocal: false,
+    isLocalUntouched: true
+  }).action, 'pull');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    lastCloudUpdatedAt: null,
+    hasUnsyncedLocal: true,
+    isLocalUntouched: false
+  }).action, 'conflict');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T12:00:00.000Z',
+    lastCloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    hasUnsyncedLocal: false
+  }).action, 'pull');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    lastCloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    hasUnsyncedLocal: true
+  }).action, 'push');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T12:00:00.000Z',
+    lastCloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    hasUnsyncedLocal: true
+  }).action, 'conflict');
+  assert.strictEqual(Sync.classifySyncAction({
+    hasCloud: true,
+    cloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    lastCloudUpdatedAt: '2026-12-06T10:00:00.000Z',
+    hasUnsyncedLocal: false
+  }).action, 'up_to_date');
+});
+
+// 26b. Auto-Sync throttle 1 giờ (isAutoSyncDue) & cô lập key lastAutoSync / conflictPending
+test('26b. Auto-Sync 1-hour throttle (isAutoSyncDue) respects lastAutoSync and lastSynced', function () {
+  assert.strictEqual(Sync.AUTO_SYNC_INTERVAL_MS, 60 * 60 * 1000);
+  assert(Sync.KEYS.lastAutoSync.indexOf('lich_gac_gd_') === 0);
+  assert(Sync.KEYS.conflictPending.indexOf('lich_gac_gd_') === 0);
+
+  var baseMs = Date.parse('2026-12-06T10:00:00.000Z');
+  // Chưa từng sync -> cho phép chạy
+  assert.strictEqual(Sync.isAutoSyncDue({ nowMs: baseMs, lastAutoSyncMs: 0, lastSyncedIso: null }), true);
+  // Mới sync cách đây 30 phút -> bỏ qua
+  assert.strictEqual(Sync.isAutoSyncDue({
+    nowMs: baseMs + 30 * 60 * 1000,
+    lastAutoSyncMs: baseMs,
+    lastSyncedIso: null
+  }), false);
+  // Mới sync thủ công cách đây 45 phút (lastSyncedIso) -> bỏ qua
+  assert.strictEqual(Sync.isAutoSyncDue({
+    nowMs: baseMs + 45 * 60 * 1000,
+    lastAutoSyncMs: 0,
+    lastSyncedIso: '2026-12-06T10:00:00.000Z'
+  }), false);
+  // Đã qua đúng 60 phút -> cho phép chạy
+  assert.strictEqual(Sync.isAutoSyncDue({
+    nowMs: baseMs + 60 * 60 * 1000,
+    lastAutoSyncMs: baseMs,
+    lastSyncedIso: '2026-12-06T10:00:00.000Z'
+  }), true);
+});
+
+// 27. Web Crypto: Mã hóa & giải mã AES-256-GCM + PBKDF2-SHA256 giữ nguyên tiếng Việt UTF-8 và tạo salt/IV ngẫu nhiên
+testAsync('27. Web Crypto AES-256-GCM encrypt/decrypt round-trip with UTF-8 state & random salt/IV', function () {
+  assert.strictEqual(Crypto.isSupported(), true, 'Node.js Web Crypto must be supported');
+  var st = State.createDefaultState(2026, 12);
+  st.personnel[0].note = 'Ghi chú tiếng Việt có dấu: ĐPNE03 — Trực gác 24/24!';
+
+  return Promise.all([
+    Crypto.encryptJSON(st, 'MatKhau@2026', { iterations: 10000, meta: { monthsCount: 0 } }),
+    Crypto.encryptJSON(st, 'MatKhau@2026', { iterations: 10000, meta: { monthsCount: 0 } })
+  ]).then(function (pair) {
+    var env1 = pair[0];
+    var env2 = pair[1];
+    assert.strictEqual(Crypto.isEncryptedEnvelope(env1), true);
+    assert.strictEqual(env1.format, 'LG-ENC-V1');
+    assert.strictEqual(env1.alg, 'AES-256-GCM');
+    assert.notStrictEqual(env1.salt, env2.salt, 'Each encryption must use a fresh random salt');
+    assert.notStrictEqual(env1.iv, env2.iv, 'Each encryption must use a fresh random IV');
+    assert.notStrictEqual(env1.ciphertext, env2.ciphertext, 'Ciphertext must differ across encryptions');
+    assert.strictEqual(JSON.stringify(env1).indexOf('Nguyễn Văn An'), -1, 'Plaintext personnel name must not appear in envelope');
+
+    return Crypto.decryptJSON(env1, 'MatKhau@2026');
+  }).then(function (decrypted) {
+    assert.strictEqual(decrypted.personnel.length, st.personnel.length);
+    assert.strictEqual(decrypted.personnel[0].name, 'Nguyễn Văn An');
+    assert.strictEqual(decrypted.personnel[0].note, 'Ghi chú tiếng Việt có dấu: ĐPNE03 — Trực gác 24/24!');
+  });
+});
+
+// 28. Web Crypto: Từ chối mật khẩu quá ngắn khi mã hóa & từ chối sai mật khẩu khi giải mã
+testAsync('28. Web Crypto rejects short passphrase & wrong passphrase on decrypt', function () {
+  var sample = { hello: 'Lịch Gác' };
+  return Crypto.encryptJSON(sample, '12345', { iterations: 10000 }).then(function () {
+    throw new Error('Expected short passphrase to fail');
+  }, function (err) {
+    assert.strictEqual(err.code, 'INVALID_PASSPHRASE');
+  }).then(function () {
+    return Crypto.encryptJSON(sample, 'DungMatKhau123', { iterations: 10000 });
+  }).then(function (env) {
+    return Crypto.decryptJSON(env, 'SaiMatKhau999').then(function () {
+      throw new Error('Expected wrong passphrase to fail');
+    }, function (err) {
+      assert.strictEqual(err.code, 'WRONG_PASSPHRASE_OR_CORRUPTED');
+    });
+  });
+});
+
+// 29. Web Crypto: Phát hiện sửa đổi ciphertext (AES-GCM authenticated integrity)
+testAsync('29. Web Crypto detects tampered ciphertext via AES-GCM tag verification', function () {
+  var sample = { personnel: [{ id: 'p01', name: 'Trần Văn A' }] };
+  return Crypto.encryptJSON(sample, 'BaoMatCao#2026', { iterations: 10000 }).then(function (env) {
+    var tampered = Object.assign({}, env);
+    var firstChar = tampered.ciphertext.charAt(0);
+    tampered.ciphertext = (firstChar === 'A' ? 'B' : 'A') + tampered.ciphertext.slice(1);
+    return Crypto.decryptJSON(tampered, 'BaoMatCao#2026').then(function () {
+      throw new Error('Expected tampered ciphertext to fail');
+    }, function (err) {
+      assert.strictEqual(err.code, 'WRONG_PASSPHRASE_OR_CORRUPTED');
+    });
+  });
+});
+
+(function runAsyncTests() {
+  var chain = Promise.resolve();
+  for (var i = 0; i < asyncQueue.length; i++) {
+    (function (item) {
+      chain = chain.then(function () {
+        return Promise.resolve().then(item.fn).then(function () {
+          passed++;
+          console.log('[PASS] ' + item.name);
+        }, function (err) {
+          failed++;
+          console.error('[FAIL] ' + item.name + ' -> ' + (err && err.message ? err.message : String(err)));
+        });
+      });
+    })(asyncQueue[i]);
+  }
+  chain.then(function () {
+    console.log('\n--- KẾT QUẢ KIỂM THỬ: ' + passed + ' PASS / ' + failed + ' FAIL ---');
+    if (failed > 0) {
+      process.exit(1);
+    }
+  });
+})();

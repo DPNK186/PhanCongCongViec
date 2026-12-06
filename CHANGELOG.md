@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] - 2026-12-06
+
+### Đồng bộ Google Drive mã hóa đầu-cuối (Web Crypto) & Auto-Sync nền
+- **Lớp mã hóa đầu-cuối Web Crypto (`js/crypto.js`):** Mã hóa toàn bộ trạng thái ứng dụng ngay trên thiết bị bằng `PBKDF2-HMAC-SHA256` (210.000 vòng lặp, salt ngẫu nhiên 16 bytes) kết hợp `AES-256-GCM` (IV ngẫu nhiên 12 bytes, tự phát hiện sai mật khẩu hoặc dữ liệu bị sửa đổi), đóng gói định dạng `LG-ENC-V1` trước khi gửi lên Google Drive.
+- **Đồng bộ Google Drive `appDataFolder` & Gia hạn phiên vĩnh viễn (`js/sync.js`):** Tái sử dụng OAuth Client & Cloudflare Worker của hệ sinh thái ĐPNE03, tách biệt hoàn toàn bằng tên tệp riêng (`lich_gac_backup_enc.json`) và tiền tố `localStorage` riêng (`lich_gac_gd_*`). Hỗ trợ đồng bộ thông minh 1 chạm, đẩy/tải thủ công, hộp thoại xử lý xung đột 2 chiều và tự vô hiệu hóa an toàn khi mở bằng `file://`.
+- **Cơ chế Auto-Sync nền (theo mô hình AI-Fuel-Tracker):** Tự động warm-up Worker và đồng bộ ngầm tối thiểu mỗi **1 giờ** khi mở app, có mạng trở lại (`online`), quay lại tab (`visibilitychange`) hoặc kiểm tra định kỳ 15 phút; tự nhường quyền cho thao tác đồng bộ thủ công (`beginManualSync`/`endManualSync`) và dừng an toàn kèm cảnh báo trên Tab `4. Thông tin` nếu phát hiện xung đột.
+- **Cập nhật PWA & Kiểm thử:** Bổ sung `./js/crypto.js`, `./js/sync.js` vào `PRECACHE_URLS`, nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.5.0` và mở rộng `tests/verify.js` lên **30/30 PASS**.
+
 ## [1.4.0] - 2026-12-06
 
 ### Quản lý Quân nhân nâng cao, Batch Edit & CSV tiếng Việt v2

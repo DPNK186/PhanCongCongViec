@@ -6,7 +6,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'lich-gac-dpne03-v1.4.0';
+var CACHE_NAME = 'lich-gac-dpne03-v1.5.0';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -18,6 +18,8 @@ var PRECACHE_URLS = [
   './js/scheduler.js',
   './js/advisory.js',
   './js/export.js',
+  './js/crypto.js',
+  './js/sync.js',
   './js/ui.js',
   './js/pwa.js',
   './js/app.js',
