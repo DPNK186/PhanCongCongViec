@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.5.1] - 2026-12-06
+
+### Gia cố mã hóa đầu-cuối Web Crypto (`LG-ENC-V2`)
+- **Tăng cường KDF & Domain Separation (`js/crypto.js`):** Nâng số vòng lặp `PBKDF2-HMAC-SHA256` mặc định từ `210.000` lên **`600.000` vòng** (theo khuyến nghị mới nhất của OWASP) kết hợp **Domain Separation** (`lich-gac-dpne03::e2ee::v2::`), sinh mới Salt 16 bytes & IV 12 bytes ngẫu nhiên cho mỗi lần sao lưu `AES-256-GCM`.
+- **Tương thích ngược & Nâng cấp tự động:** Giữ nguyên khả năng giải mã các bản sao lưu `LG-ENC-V1` cũ và tự động nâng cấp lên `LG-ENC-V2` ở lần đẩy lên Google Drive kế tiếp. Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.5.1` và `tests/verify.js` lên **31/31 PASS**.
+
 ## [1.5.0] - 2026-12-06
 
 ### Đồng bộ Google Drive mã hóa đầu-cuối (Web Crypto) & Auto-Sync nền

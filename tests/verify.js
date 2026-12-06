@@ -724,8 +724,10 @@ testAsync('27. Web Crypto AES-256-GCM encrypt/decrypt round-trip with UTF-8 stat
   ]).then(function (pair) {
     var env1 = pair[0];
     var env2 = pair[1];
+    assert.strictEqual(Crypto.DEFAULT_ITERATIONS, 600000);
     assert.strictEqual(Crypto.isEncryptedEnvelope(env1), true);
-    assert.strictEqual(env1.format, 'LG-ENC-V1');
+    assert.strictEqual(env1.format, 'LG-ENC-V2');
+    assert.strictEqual(env1.domainSeparated, true);
     assert.strictEqual(env1.alg, 'AES-256-GCM');
     assert.notStrictEqual(env1.salt, env2.salt, 'Each encryption must use a fresh random salt');
     assert.notStrictEqual(env1.iv, env2.iv, 'Each encryption must use a fresh random IV');
@@ -769,6 +771,25 @@ testAsync('29. Web Crypto detects tampered ciphertext via AES-GCM tag verificati
       throw new Error('Expected tampered ciphertext to fail');
     }, function (err) {
       assert.strictEqual(err.code, 'WRONG_PASSPHRASE_OR_CORRUPTED');
+    });
+  });
+});
+
+// 30. Web Crypto: Domain separation tách biệt khóa LG-ENC-V2 khỏi LG-ENC-V1 & tương thích ngược giải mã V1
+testAsync('30. Web Crypto domain separation isolates V2 key & preserves backward compatibility for LG-ENC-V1', function () {
+  var payload = { version: 2, tag: 'legacy-check', note: 'ĐPNE03' };
+  return Crypto.encryptJSON(payload, 'MatKhauChung123', { iterations: 10000, legacyV1: true }).then(function (v1Env) {
+    assert.strictEqual(v1Env.format, 'LG-ENC-V1');
+    assert.strictEqual(v1Env.domainSeparated, false);
+    return Crypto.decryptJSON(v1Env, 'MatKhauChung123').then(function (decV1) {
+      assert.strictEqual(decV1.tag, 'legacy-check');
+      // Nếu giả mạo V1 thành V2 (bật domain separation) thì phải giải mã thất bại
+      var fakeV2 = Object.assign({}, v1Env, { format: 'LG-ENC-V2', domainSeparated: true });
+      return Crypto.decryptJSON(fakeV2, 'MatKhauChung123').then(function () {
+        throw new Error('Expected V1 ciphertext decrypted as V2 to fail due to domain separation');
+      }, function (err) {
+        assert.strictEqual(err.code, 'WRONG_PASSPHRASE_OR_CORRUPTED');
+      });
     });
   });
 });

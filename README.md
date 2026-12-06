@@ -1,12 +1,12 @@
-# Lịch Gác (v1.5.0 · ĐPNE03)
+# Lịch Gác (v1.5.1 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.5.0)
+## 1. Tính năng nổi bật (v1.5.1)
 
-- **Đồng bộ Google Drive mã hóa đầu-cuối & Auto-Sync nền (v1.5.0):** Tích hợp lớp mã hóa **Web Crypto API** (`PBKDF2-SHA256` 210.000 vòng + `AES-256-GCM`) mã hóa toàn bộ dữ liệu trước khi tải lên thư mục riêng tư `appDataFolder` (`lich_gac_backup_enc.json`), gia hạn phiên tự động qua Cloudflare Worker, phát hiện xung đột 2 chiều có hộp thoại chọn bản giữ lại, và **Auto-Sync nền mỗi 1 giờ** (ưu tiên thao tác đồng bộ thủ công, dừng an toàn khi phát hiện xung đột).
+- **Đồng bộ Google Drive mã hóa đầu-cuối & Auto-Sync nền (v1.5.0–v1.5.1):** Tích hợp lớp mã hóa **Web Crypto API** (`PBKDF2-SHA256` **600.000 vòng** + **Domain Separation** + `AES-256-GCM`, Salt 16B & IV 12B ngẫu nhiên mỗi lần sao lưu, định dạng `LG-ENC-V2` tương thích ngược `LG-ENC-V1`) mã hóa toàn bộ dữ liệu trước khi tải lên thư mục riêng tư `appDataFolder` (`lich_gac_backup_enc.json`), gia hạn phiên tự động qua Cloudflare Worker, phát hiện xung đột 2 chiều có hộp thoại chọn bản giữ lại, và **Auto-Sync nền mỗi 1 giờ** (ưu tiên thao tác đồng bộ thủ công, dừng an toàn khi phát hiện xung đột).
 
 - **Quản lý quân nhân trọn vòng đời & Batch Edit cho Mobile (v1.4.0):** Chuyển nhanh `Đang gác ⇄ Ngừng gác (Inactive)` tự đẩy xuống cuối bảng, xóa mềm bảo toàn lịch sử & Hard Delete an toàn trên app (không tái sử dụng Unique ID), chế độ **Sửa nhanh trên bảng** phân biệt Tap và Swipe trên điện thoại, cảnh báo trùng tên khi thêm mới/nhập CSV, tự động xóa danh sách mẫu khi Import CSV lần đầu và hỗ trợ cột mở rộng (`Đơn vị`, `Năm sinh`, `Chức vụ`...).
 

@@ -3,7 +3,7 @@
 ## 1. Tổng quan Dự án
 - **Tên ứng dụng:** Lịch Gác — Điều Phối Ca Trực Thông Minh
 - **Tác giả:** `ĐPNE03`
-- **Phiên bản hiện tại:** `v1.5.0`
+- **Phiên bản hiện tại:** `v1.5.1`
 - **Kiến trúc:** Single-Page Application (SPA) thuần client-side, **100% offline-first**, triển khai tĩnh trên **GitHub Pages** và hỗ trợ **PWA** (`manifest.json` + `sw.js`). Không có backend server hay build bundler.
 - **Lưu trữ dữ liệu:** Lưu đồng bộ tại `LocalStorage` (`guard_scheduler_state_v2`) và sao lưu tự động tại `IndexedDB` (`GuardSchedulerDB`).
 
@@ -42,7 +42,7 @@
 | `js/scheduler.js` | Ràng buộc cứng/mềm, định mức quy đổi, bộ tối ưu 2 giai đoạn (Greedy + Local Search), thống kê theo khung giờ |
 | `js/advisory.js` | Kiểm tra đổi ca 2 chiều & xếp hạng ứng viên thay ca đột xuất kèm giải thích tiếng Việt |
 | `js/export.js` | Sao lưu/khôi phục JSON, xuất/nhập CSV (UTF-8 BOM) tổng hợp và độc lập theo từng menu |
-| `js/crypto.js` | Lớp mã hóa đầu-cuối Web Crypto (`PBKDF2-SHA256` + `AES-256-GCM`, định dạng `LG-ENC-V1`) |
+| `js/crypto.js` | Lớp mã hóa đầu-cuối Web Crypto (`PBKDF2-SHA256` 600.000 vòng + Domain Separation + `AES-256-GCM`, định dạng `LG-ENC-V2`, tương thích ngược `LG-ENC-V1`) |
 | `js/sync.js` | Đồng bộ Google Drive (`appDataFolder`), gia hạn token qua Cloudflare Worker, Auto-Sync nền 1 giờ & xử lý xung đột |
 | `js/ui.js` | Kết xuất toàn bộ bảng, modal chi tiết/đổi ca/cân bằng/sửa quân nhân, cấu hình ca và tab Thông tin |
 | `js/pwa.js` | Đăng ký SW, banner tự reload sau 3 giây khi có bản mới, banner lưu trang iOS / cài app Android |

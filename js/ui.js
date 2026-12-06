@@ -1070,7 +1070,7 @@
         + '    <input type="checkbox" id="sync-remember-pass"' + (st.rememberPassphrase ? ' checked' : '') + '>'
         + '    <span>Ghi nhớ mật khẩu trên thiết bị này (chỉ bật trên máy cá nhân)</span>'
         + '  </label>'
-        + '  <p class="sync-note">Dữ liệu được mã hóa ngay trên máy bằng Web Crypto (PBKDF2-SHA256 + AES-256-GCM) trước khi gửi lên Google Drive. Nếu quên mật khẩu, bản cũ trên Drive sẽ không giải mã được.</p>'
+        + '  <p class="sync-note">Dữ liệu được mã hóa ngay trên máy bằng Web Crypto (PBKDF2-SHA256 600.000 vòng + Domain Separation + AES-256-GCM, Salt/IV ngẫu nhiên mỗi lần lưu) trước khi gửi lên Google Drive. Nếu quên mật khẩu, bản cũ trên Drive sẽ không giải mã được.</p>'
         + '</div>';
 
       bodyHtml += '<div class="about-actions-grid">';
