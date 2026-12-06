@@ -595,7 +595,7 @@
         });
 
         if (conflicts > 0) {
-          UI.showToast('Đã lưu lịch nghỉ. Lưu ý: có ' + conflicts + ' ca đã phân trong tháng bị trùng — hãy tạo lại hoặc cân đối lại lịch.', 'warn');
+          UI.showToast('Đã lưu lịch nghỉ. Có ' + conflicts + ' ca đã phân trong tháng bị trùng. Hãy tạo lại hoặc cân đối lịch.', 'warn');
         } else {
           UI.showToast('Đã thêm lịch Nghỉ phép / Công tác.', 'success');
         }

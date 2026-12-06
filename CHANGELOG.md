@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0] - 2026-12-06
+
+### Nhận diện mới & Nâng cấp Tổng thể UI/UX
+- **Thiết kế mới Bộ Logo & Icon PWA (`Khiên Trực`):** Thay thế toàn bộ bộ biểu tượng `assets/` (`icon.svg`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) bằng biểu tượng khiên khắc rãnh âm chữ `L`/kim đồng hồ không dùng `<text>`, sắc nét từ `16 px` đến `512 px`, đồng bộ bảng màu `#0f172a`/`#1e3a8a`/`#2dd4bf`.
+- **Bộ biểu tượng SVG Offline (`js/icons.js`) & Hệ thống Thiết kế (`PRODUCT.md`, `DESIGN.md`):** Thay thế toàn bộ emoji/Unicode trong giao diện bằng biểu tượng SVG nét mảnh đồng nhất (`stroke-width="1.75"`, 100% offline UMD), chuẩn hóa token màu Sáng/Tối đạt tương phản WCAG AA `≥ 4.5:1`, áp dụng `tabular-nums` cho toàn bộ số liệu và tinh gọn bố cục mobile/desktop.
+- **Khả năng tiếp cận (WCAG 2.2 AA) & Tác nghiệp nhanh:** Bổ sung `:focus-visible`, khóa/trả focus chuẩn trong Modal (`Tab`/`Shift+Tab`/`Esc`), điều hướng & mở ô ca trực bằng bàn phím (`Enter`/`Space`), đánh dấu dòng **Hôm nay** + nút nhảy nhanh, thẻ Empty State tạo lịch nhanh cho tháng trống, bấm xem chi tiết ngày trực ngay trên ô Heatmap Tab `2. Tổng hợp`, báo lỗi form nội tuyến, tối ưu vùng chạm cảm ứng, chuyển động tôn trọng `prefers-reduced-motion` và cập nhật `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.3.0`.
+- **Tinh gọn câu chữ giao diện & đồng bộ tài liệu (`unslop`):** Thống nhất tên nút/thao tác (`Tạo lịch`, `Cân đối`, `Đổi ca (2 click)`), chuyển tiêu đề sang câu ngắn gọn rõ nghĩa, cập nhật `docs/USER_GUIDE.md`, `docs/ARCHITECTURE.md`, `README.md`, `GEMINI.md` và nâng số phiên bản toàn hệ thống lên `v1.3.0` (`2026-12-06`).
+
 ## [1.2.0] - 2026-11-28
 
 ### Tối ưu Giao diện Mobile & Thuật toán Liên tháng
@@ -9,8 +17,6 @@
 - **Khối Expandable tại Tab `3. Quản lý`:** Form thêm quân nhân và thêm lịch nghỉ chỉ bung ra khi bấm `+ Thêm`; hai khối *Quản lý Nghỉ phép & Công tác* và *Cấu hình Ca trực & Thời gian nghỉ* mặc định thu gọn dạng thẻ mở rộng.
 - **Cân bằng Cuối tuần (T7/CN) Liên tháng & Ranh giới chuyển tháng:** Tự động kiểm tra dữ liệu tháng liền trước (nếu có) để bù trừ số ca cuối tuần cho người trực nhiều/ít ở tháng trước, kiểm tra đủ giờ nghỉ qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới, hiển thị cột Cuối tuần (T7/CN) tại Tab `2. Tổng hợp`, nâng `tests/verify.js` lên 17/17 PASS và tăng `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0`.
 - **Sửa tách cột CSV trên Excel Việt Nam:** Chuyển dấu phân cách xuất CSV sang `;` (chuẩn Regional Settings Việt Nam) kết hợp UTF-8 BOM, đồng thời nâng cấp bộ nhập CSV tự động nhận diện `;`, `,` và `Tab`.
-- **Thiết kế mới Bộ Logo & Icon PWA (`Khiên Trực`):** Thay thế bộ biểu tượng `assets/` (`icon.svg`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) bằng biểu tượng khiên khắc rãnh âm chữ `L`/kim đồng hồ không dùng `<text>`, sắc nét từ `16 px` đến `512 px`, đồng bộ bảng màu `#0f172a`/`#1e3a8a`/`#2dd4bf` và cập nhật `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0-logo`.
-- **Nâng cấp Tổng thể UI/UX (UI UX Pro Max & Impeccable):** Bổ sung tài liệu chuẩn `PRODUCT.md`, `DESIGN.md` và bộ biểu tượng SVG offline (`js/icons.js`, thay toàn bộ emoji/Unicode trong UI); nâng cấp khả năng tiếp cận WCAG 2.2 AA (`:focus-visible`, khóa/trả focus trong Modal, điều hướng bàn phím ô ca, thông báo lỗi form nội tuyến, `aria-*`); thêm đánh dấu dòng **Hôm nay** + nút nhảy nhanh, thẻ Empty State tạo lịch nhanh, xem chi tiết ngày trực khi chạm ô Heatmap Tab 2, tối ưu vùng chạm mobile + hiệu ứng chuyển động tôn trọng `prefers-reduced-motion` và cập nhật `sw.js` (`lich-gac-dpne03-v1.2.0-uiux`).
 
 ## [1.1.0] - 2026-11-28
 

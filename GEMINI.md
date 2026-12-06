@@ -3,7 +3,7 @@
 ## 1. Tổng quan Dự án
 - **Tên ứng dụng:** Lịch Gác — Điều Phối Ca Trực Thông Minh
 - **Tác giả:** `ĐPNE03`
-- **Phiên bản hiện tại:** `v1.2.0`
+- **Phiên bản hiện tại:** `v1.3.0`
 - **Kiến trúc:** Single-Page Application (SPA) thuần client-side, **100% offline-first**, triển khai tĩnh trên **GitHub Pages** và hỗ trợ **PWA** (`manifest.json` + `sw.js`). Không có backend server hay build bundler.
 - **Lưu trữ dữ liệu:** Lưu đồng bộ tại `LocalStorage` (`guard_scheduler_state_v2`) và sao lưu tự động tại `IndexedDB` (`GuardSchedulerDB`).
 
@@ -36,6 +36,7 @@
 | `sw.js` | Service Worker precache & Network-First fallback cache; kích hoạt `SKIP_WAITING` khi update |
 | `assets/` | Bộ icon đồng bộ `Lịch Gác` / `ĐPNE03`: `icon.svg`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` |
 | `js/constants.js` | `APP_VERSION`, `APP_AUTHOR`, `TIME_SLOTS` mặc định, nhóm Khu GĐ, danh sách 13 quân nhân mặc định |
+| `js/icons.js` | Bộ biểu tượng SVG nội tuyến (UMD, 100% offline, thay thế emoji/Unicode trong UI) |
 | `js/state.js` | Trạng thái ứng dụng, `normalizeCustomSlots`, `updateCustomSlot`, tính `ActiveDays`, Undo/Redo, `LocalStorage`/`IndexedDB` |
 | `js/scheduler.js` | Ràng buộc cứng/mềm, định mức quy đổi, bộ tối ưu 2 giai đoạn (Greedy + Local Search), thống kê theo khung giờ |
 | `js/advisory.js` | Kiểm tra đổi ca 2 chiều & xếp hạng ứng viên thay ca đột xuất kèm giải thích tiếng Việt |
@@ -52,11 +53,11 @@
 
 1. **Kiểm tra bắt buộc sau mọi chỉnh sửa mã nguồn:**
    ```powershell
-   $files = @('sw.js','js/constants.js','js/state.js','js/scheduler.js','js/advisory.js','js/export.js','js/ui.js','js/pwa.js','js/app.js','tests/verify.js'); foreach ($f in $files) { node --check $f; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }; node tests/verify.js
+   $files = @('sw.js','js/constants.js','js/icons.js','js/state.js','js/scheduler.js','js/advisory.js','js/export.js','js/ui.js','js/pwa.js','js/app.js','tests/verify.js'); foreach ($f in $files) { node --check $f; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }; node tests/verify.js
    ```
    Tất cả tệp phải qua `node --check` và `node tests/verify.js` đạt **100% PASS**.
 
 2. **Khi phát hành phiên bản mới:**
    - Cập nhật đồng bộ `APP_VERSION` & `APP_RELEASE_DATE` trong `js/constants.js`.
-   - Tăng chuỗi `CACHE_NAME` trong `sw.js` (VD: `lich-gac-dpne03-v1.2.0`) và cập nhật `PRECACHE_URLS` nếu thêm tệp mới.
+   - Tăng chuỗi `CACHE_NAME` trong `sw.js` (VD: `lich-gac-dpne03-v1.3.0`) và cập nhật `PRECACHE_URLS` nếu thêm tệp mới.
    - Cập nhật số phiên bản hiển thị trong `index.html`, `README.md` và ghi nhật ký vào `CHANGELOG.md`.

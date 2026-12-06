@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Lịch Gác — Điều Phối Ca Trực Thông Minh (ĐPNE03)</title>
-  <meta name="description" content="Ứng dụng cắt gác & điều phối ca trực thông minh, công bằng, chạy offline-first cho đơn vị.">
+  <title>Lịch Gác (ĐPNE03) - Điều phối ca trực</title>
+  <meta name="description" content="Ứng dụng cắt gác và điều phối ca trực cho đơn vị, chạy trực tiếp trên trình duyệt khi ngoại tuyến.">
   <meta name="theme-color" content="#1d4ed8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.2.0 · ĐPNE03</p>
+            <p class="brand-subtitle">v1.3.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -62,7 +62,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
             <span>Tạo lịch</span>
           </button>
-          <button type="button" class="btn btn-accent btn-sm" id="btn-rebalance" title="Giữ nguyên các ngày đã qua, tự động cân bằng lại từ ngày D+1 đến cuối tháng">
+          <button type="button" class="btn btn-accent btn-sm" id="btn-rebalance" title="Giữ nguyên các ngày đã qua, sắp xếp lại từ ngày D+1 đến cuối tháng">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             <span>Cân đối</span>
           </button>
@@ -162,8 +162,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Bảng Tổng Hợp Các Ca Đã Gác Theo Khung Giờ &amp; Quân Nhân</h2>
-              <p class="card-desc">Đối chiếu trực diện số lần và số giờ trực tại từng khung giờ (đặc biệt các khung đêm khuya) để đảm bảo minh bạch, công bằng, tránh hơn thua.</p>
+              <h2 class="card-title">Tổng hợp ca theo khung giờ và quân nhân</h2>
+              <p class="card-desc">Đối chiếu số lần và số giờ trực tại từng khung giờ để chia ca đều hơn.</p>
             </div>
             <div class="toolbar-right">
               <div class="segmented" role="group" aria-label="Phạm vi thống kê">
@@ -185,8 +185,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Bảng Định Mức Quy Đổi &amp; Cân Bằng Cuối Tuần</h2>
-              <p class="card-desc">Ngày <strong>Nghỉ phép</strong>, <strong>Công tác</strong> và <strong>Ngoài TG gác</strong> được trừ hoàn toàn, <strong>không tính thiếu ca</strong>. Cột Cuối tuần (T7/CN) tự động cân đối liên tháng.</p>
+              <h2 class="card-title">Định mức quy đổi và cân bằng cuối tuần</h2>
+              <p class="card-desc">Ngày <strong>Nghỉ phép</strong>, <strong>Công tác</strong> và <strong>Ngoài TG gác</strong> được trừ khi tính định mức. Cột Cuối tuần (T7/CN) tự cân đối giữa các tháng.</p>
             </div>
             <div class="toolbar-right">
               <button type="button" class="btn btn-sm btn-secondary" id="btn-export-fairness-csv">Xuất CSV định mức</button>
@@ -214,8 +214,8 @@
           <div class="card grid-span-2">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Danh Sách Quân Nhân (Mở)</h2>
-                <p class="card-desc">Quản lý quân số thêm/bớt và ngày bắt đầu/kết thúc gác.</p>
+                <h2 class="card-title">Danh sách quân nhân</h2>
+                <p class="card-desc">Thêm, bớt quân nhân và đặt ngày bắt đầu hoặc kết thúc gác.</p>
               </div>
               <div class="toolbar-right">
                 <div id="roster-summary-badges" class="badge-row"></div>
@@ -266,7 +266,7 @@
           <details id="card-absences-details" class="card collapsible-card">
             <summary class="collapsible-summary">
               <div class="collapsible-title-wrap">
-                <span class="card-title">Quản Lý Nghỉ Phép &amp; Công Tác</span>
+                <span class="card-title">Nghỉ phép và công tác</span>
                 <span id="absences-summary-badge" class="badge badge-std">0 đợt</span>
               </div>
               <span class="collapsible-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><polyline points="6 9 12 15 18 9"/></svg></span>
@@ -331,7 +331,7 @@
           <details id="card-settings-details" class="card collapsible-card">
             <summary class="collapsible-summary">
               <div class="collapsible-title-wrap">
-                <span class="card-title">Cấu Hình Ca Trực &amp; Thời Gian Nghỉ</span>
+                <span class="card-title">Cấu hình ca trực và giờ nghỉ</span>
                 <span id="settings-summary-badge" class="badge badge-even">11 ca · 24.0h · Nghỉ ≥ 4h</span>
               </div>
               <span class="collapsible-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><polyline points="6 9 12 15 18 9"/></svg></span>

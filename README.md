@@ -1,36 +1,37 @@
-# Lịch Gác — Điều Phối Ca Trực Thông Minh (v1.2.0 · ĐPNE03)
+# Lịch Gác (v1.3.0 · ĐPNE03)
 
-Ứng dụng web đơn trang (SPA / PWA) chạy **100% offline-first trực tiếp trên trình duyệt** và **GitHub Pages**, không cần máy chủ backend. Lưu trữ bền vững qua `LocalStorage` kết hợp sao lưu `IndexedDB`, hỗ trợ xuất/nhập JSON & CSV độc lập cho từng phân hệ.
+Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.2.0)
+## 1. Tính năng nổi bật (v1.3.0)
 
-- **PWA & Tự động cập nhật thông minh:** Cài được như ứng dụng trên Android, có banner gợi ý Lưu ra màn hình chính trên iOS Safari, bộ icon đồng bộ `Lịch Gác / ĐPNE03` và banner tự động tải lại sau **3 giây** khi có phiên bản mới.
-- **Giao diện tối ưu cho Mobile & Desktop:**
-  - Thanh điều khiển trên cùng siêu gọn (`Tạo lịch`, `Cân đối`, `Hoàn tác/Làm lại`), dải KPI mảnh và tự ẩn tại Tab `3. Quản lý` và `4. Thông tin`; các nút CSV Tổng hợp / Sao lưu JSON / Nhập JSON / In lịch được gom gọn về Tab `4. Thông tin`.
-  - Desktop/Landscape: Thanh điều hướng 4 mục (`1. Lịch gác`, `2. Tổng hợp`, `3. Quản lý`, `4. Thông tin`) ghim cố định ở đầu trang; Mobile/Portrait: ghim **cố định dưới đáy màn hình**.
-  - Tab `3. Quản lý` sử dụng các khối **Expandable** (thu gọn mặc định, bấm mới bung form/chi tiết), tiêu đề cột bảng dùng nền đặc chống chồng lấp khi cuộn.
-- **Cân bằng Cuối tuần (T7/CN) Liên tháng & Ranh giới chuyển tháng:** Khi sinh lịch mới, thuật toán tự động đọc dữ liệu tháng liền trước (nếu đã lưu) để bù trừ chênh lệch ca cuối tuần và đảm bảo đủ giờ nghỉ qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới.
-- **Quân số mở & Xuất/Nhập CSV hàng loạt:** Mặc định 13 người (4 Khu GĐ chẵn, 5 Khu GĐ lẻ, 4 Tiêu chuẩn), thêm/bớt linh hoạt, đặt `Ngày bắt đầu/kết thúc gác`, hỗ trợ **Xuất CSV** & **Nhập CSV quân nhân** sửa hàng loạt trên Excel.
-- **Tùy chỉnh khung giờ từng ca trực:** Bật đủ 11 ca (24/24) hoặc 6 ca/ngày, chỉnh trực tiếp **giờ bắt đầu, giờ kết thúc, phân loại, miễn Khu GĐ** cho từng ca.
-- **Nghỉ phép & Công tác không tính thiếu ca:** Tự động chặn phân ca vào ngày nghỉ và quy đổi định mức theo tỷ lệ `ActiveDays`.
-- **Bảng Tổng Hợp Theo Từng Khung Giờ × Quân Nhân:** Đối chiếu minh bạch theo Tháng hiện tại hoặc Tích lũy nhiều tháng, kèm Trung bình và Min–Max giúp tránh hơn thua.
-- **Đổi ca 2 click & Gợi ý thay ca đột xuất:** Kiểm tra ràng buộc tức thời, xếp hạng ứng viên kèm lời giải thích tiếng Việt và nút **Cân bằng lại các ca sau** từ ngày `D + 1`.
+- **Logo Khiên Trực và giao diện chuẩn tác nghiệp (v1.3.0):** Bộ icon PWA mới sắc nét ở cỡ `16–512 px`, hệ thống icon SVG nội tuyến `js/icons.js` (không dùng emoji), hỗ trợ điều hướng bàn phím WCAG 2.2 AA (`:focus-visible`, khóa focus trong Modal, mở ô ca bằng `Enter`/`Space`), đánh dấu dòng **Hôm nay** kèm nút nhảy nhanh, thẻ hướng dẫn tạo lịch khi tháng trống và chạm ô Heatmap Tab `2. Tổng hợp` để xem ngày trực chi tiết.
+- **PWA và tự động cập nhật:** Cài được như ứng dụng trên Android, có hướng dẫn lưu ra màn hình chính trên iOS Safari, và hiện banner tự tải lại sau 3 giây khi có bản mới.
+- **Giao diện tối ưu cho Mobile và Desktop:**
+  - Thanh trên cùng giữ các nút chính (`Tạo lịch`, `Cân đối`, `Hoàn tác`, `Làm lại`, `Hôm nay`), ẩn dải KPI ở Tab `3. Quản lý` và `4. Thông tin`, và gom nút xuất CSV tổng hợp, sao lưu/nhập JSON, in lịch vào Tab `4. Thông tin`.
+  - Thanh điều hướng 4 mục (`1. Lịch gác`, `2. Tổng hợp`, `3. Quản lý`, `4. Thông tin`) ghim ở đầu trang trên Desktop/Landscape và cố định ở cạnh dưới trên Mobile/Portrait.
+  - Tab `3. Quản lý` mặc định thu gọn khối Nghỉ phép và Cấu hình ca; tiêu đề cột bảng dùng nền đặc chống chồng chữ khi cuộn.
+- **Cân bằng cuối tuần (T7/CN) liên tháng:** Khi tạo lịch mới, thuật toán đọc tháng liền trước (nếu đã lưu) để bù trừ chênh lệch ca cuối tuần và giữ đủ giờ nghỉ qua ranh giới chuyển tháng.
+- **Quân số mở và sửa hàng loạt qua Excel:** Mặc định 13 quân nhân (4 Khu GĐ chẵn, 5 Khu GĐ lẻ, 4 Tiêu chuẩn), cho phép thêm/bớt và đặt ngày bắt đầu/kết thúc gác. Hỗ trợ xuất và nhập CSV quân nhân để sửa hàng loạt trên Excel.
+- **Tùy chỉnh giờ từng ca trực:** Chọn cấu hình 11 ca (24/24) hoặc 6 ca/ngày, bật/tắt từng ca, và sửa trực tiếp giờ bắt đầu, giờ kết thúc, phân loại hoặc cờ miễn Khu GĐ.
+- **Nghỉ phép và công tác:** Chặn xếp ca vào ngày nghỉ và tự trừ khỏi định mức theo số ngày khả dụng (`ActiveDays`).
+- **Đối chiếu theo từng khung giờ:** Xem bảng tổng hợp theo tháng hiện tại hoặc tích lũy nhiều tháng, kèm trung bình và Min–Max cho từng khung giờ.
+- **Đổi ca 2 click và gợi ý thay ca đột xuất:** Kiểm tra ràng buộc tức thời, chấm điểm ứng viên kèm giải thích tiếng Việt và nút **Cân đối** lại phần cuối tháng từ ngày `D + 1`.
 
 ---
 
 ## 2. Tài liệu chi tiết
 
-- [GEMINI.md](GEMINI.md) — Hướng dẫn nhanh kiến trúc và quy ước dành cho AI Agent tiếp tục phát triển.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Mô hình dữ liệu, toán học định mức công bằng và vòng đời PWA.
-- [docs/USER_GUIDE.md](docs/USER_GUIDE.md) — Hướng dẫn thao tác chi tiết và cách cài PWA trên iOS / Android.
+- [GEMINI.md](GEMINI.md): Quy tắc kiến trúc, kiểm thử và phát hành phiên bản.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): Mô hình dữ liệu, công thức định mức công bằng và vòng đời PWA.
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md): Hướng dẫn thao tác từng bước và cách cài PWA trên iOS/Android.
 
 ---
 
-## 3. Cách chạy & kiểm thử cục bộ
+## 3. Cách chạy và kiểm thử cục bộ
 
-1. **Mở trực tiếp:** Mở file `index.html` bằng trình duyệt bất kỳ (hoặc truy cập link GitHub Pages).
+1. **Mở trực tiếp:** Mở file `index.html` bằng trình duyệt bất kỳ hoặc truy cập link GitHub Pages.
 2. **Chạy kiểm thử tự động (Node.js):**
    ```bash
    node tests/verify.js

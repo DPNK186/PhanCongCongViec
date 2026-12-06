@@ -883,15 +883,15 @@
       ? 'Đang chạy ở chế độ Ứng dụng độc lập (PWA Standalone)'
       : 'Đang mở trên trình duyệt (' + pwaStatus.platform + ')';
     var swLabel = pwaStatus.swRegistered
-      ? 'Đã kích hoạt Service Worker (hỗ trợ offline & tự động reload sau 3 giây khi có bản mới)'
-      : (pwaStatus.swSupported ? 'Đang khởi tạo Service Worker...' : 'Chế độ mở file cục bộ (file://) — dùng LocalStorage/IndexedDB');
+      ? 'Đã bật Service Worker (dùng ngoại tuyến và tự tải lại sau 3 giây khi có bản mới)'
+      : (pwaStatus.swSupported ? 'Đang khởi tạo Service Worker...' : 'Chạy từ file cục bộ (file://) bằng LocalStorage và IndexedDB');
 
     container.innerHTML = ''
       + '<div class="card">'
       + '  <div class="card-header">'
       + '    <div>'
-      + '      <h2 class="card-title">Sao Lưu, Xuất Báo Cáo &amp; In Ấn</h2>'
-      + '      <p class="card-desc">Xuất toàn bộ dữ liệu tháng T' + State.pad2(stats.month) + '/' + stats.year + ' ra Excel/CSV, sao lưu/khôi phục JSON giữa các máy hoặc in bảng lịch.</p>'
+      + '      <h2 class="card-title">Sao lưu, xuất báo cáo và in ấn</h2>'
+      + '      <p class="card-desc">Xuất dữ liệu tháng T' + State.pad2(stats.month) + '/' + stats.year + ' ra Excel/CSV, sao lưu JSON sang máy khác hoặc in bảng lịch.</p>'
       + '    </div>'
       + '  </div>'
       + '  <div class="about-actions-grid">'
@@ -906,7 +906,7 @@
       + '    <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="about-logo">'
       + '    <div>'
       + '      <h2 class="card-title">' + escapeHtml(Constants.APP_NAME) + '</h2>'
-      + '      <p class="card-desc">Ứng dụng cắt gác &amp; điều phối ca trực thông minh, minh bạch, chạy offline-first cho đơn vị.</p>'
+      + '      <p class="card-desc">Ứng dụng cắt gác và điều phối ca trực cho đơn vị, chạy ngoại tuyến trực tiếp trên trình duyệt.</p>'
       + '      <div class="about-badges">'
       + '        <span class="badge badge-ok">Tác giả: ' + escapeHtml(Constants.APP_AUTHOR) + '</span>'
       + '        <span class="badge badge-even">Phiên bản: v' + escapeHtml(Constants.APP_VERSION) + '</span>'
@@ -916,7 +916,7 @@
       + '  </div>'
       + '  <div class="about-grid">'
       + '    <div class="about-stat-box">'
-      + '      <h3>Trạng thái Ứng dụng &amp; PWA</h3>'
+      + '      <h3>Trạng thái ứng dụng và PWA</h3>'
       + '      <p><strong>Chế độ:</strong> ' + escapeHtml(modeLabel) + '</p>'
       + '      <p><strong>Bộ đệm Offline:</strong> ' + escapeHtml(swLabel) + '</p>'
       + '      <div class="toolbar-left" style="margin-top:10px">'
@@ -932,7 +932,7 @@
       + '      <p><strong>Cấu hình ca:</strong> ' + stats.activeSlots.length + ' ca/ngày · ' + stats.totalScheduledHours.toFixed(1) + ' giờ</p>'
       + '    </div>'
       + '    <div class="about-stat-box">'
-      + '      <h3>Thông tin &amp; Mã nguồn</h3>'
+      + '      <h3>Thông tin và mã nguồn</h3>'
       + '      <p><strong>Đơn vị / Tác giả:</strong> ' + escapeHtml(Constants.APP_AUTHOR) + '</p>'
       + '      <p><strong>Lưu trữ an toàn:</strong> Đồng bộ kép <code>LocalStorage</code> + <code>IndexedDB</code>.</p>'
       + '      <p><strong>Kho lưu trữ:</strong> <a href="' + escapeHtml(Constants.APP_REPO_URL) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(Constants.APP_REPO_URL) + '</a></p>'
@@ -1002,7 +1002,7 @@
         + (ent.locked ? ' <span class="badge badge-ok">Đã khóa tay</span>' : '')
         + (ent.forced ? ' <span class="badge badge-danger">Ghi đè quản trị</span>' : '')
         + '</div>'
-        + (markUrgent ? '<div style="margin-top:4px">Đang chọn chế độ <strong>Báo bận đột xuất</strong>: hãy chọn ứng viên đề xuất bên dưới để thay thế ngay hoặc bấm cân bằng lại các ca sau.</div>' : '')
+        + (markUrgent ? '<div style="margin-top:4px">Đang chọn chế độ <strong>Báo bận đột xuất</strong>. Chọn ứng viên bên dưới để thay thế ngay hoặc bấm cân đối các ca sau.</div>' : '')
         + '</div>';
     } else {
       html += '<div class="alert-box alert-danger">Ô ca trực này <strong>chưa có người trực</strong>. Hãy chọn ứng viên hợp lệ bên dưới.</div>';
@@ -1015,7 +1015,7 @@
       html += '<button type="button" class="btn btn-sm btn-outline" data-action="modal-start-swap" data-day="' + day + '" data-slot-id="' + slotId + '">Đổi ca với ô khác</button>';
       html += '<button type="button" class="btn btn-sm btn-danger-outline" data-action="modal-clear-cell" data-day="' + day + '" data-slot-id="' + slotId + '">Rút khỏi ca (Việc đột xuất)</button>';
     }
-    html += '<button type="button" class="btn btn-sm btn-accent" data-action="modal-rebalance-after" data-from-day="' + (day + 1) + '">Cân bằng lại từ ngày ' + (day + 1) + '</button>';
+    html += '<button type="button" class="btn btn-sm btn-accent" data-action="modal-rebalance-after" data-from-day="' + (day + 1) + '">Cân đối từ ngày ' + (day + 1) + '</button>';
     html += '</div></div>';
 
     html += '<div class="modal-section">';
@@ -1044,7 +1044,7 @@
     html += '</div>';
 
     if (rec.ineligible.length > 0) {
-      html += '<details class="formula-box"><summary>Quân nhân không đủ điều kiện (' + rec.ineligible.length + ') — Bấm để xem lý do hoặc Ghi đè quản trị</summary>'
+      html += '<details class="formula-box"><summary>Quân nhân không đủ điều kiện (' + rec.ineligible.length + '). Bấm để xem lý do hoặc ghi đè quản trị</summary>'
         + '<div class="candidate-list" style="margin-top:8px">';
       for (var k = 0; k < rec.ineligible.length; k++) {
         var inel = rec.ineligible[k];
@@ -1084,7 +1084,7 @@
       return;
     }
 
-    var title = 'Xác nhận Đổi ca trực tiếp';
+    var title = 'Xác nhận đổi ca';
     var html = '';
     html += '<div class="alert-box ' + (check.valid ? 'alert-success' : 'alert-danger') + '">'
       + '<strong>' + escapeHtml(check.summaryText) + '</strong>'
@@ -1149,11 +1149,11 @@
     }
 
     var html = '<div class="alert-box alert-info">'
-      + 'Chức năng này giữ nguyên toàn bộ lịch trực của các ngày trước mốc đã chọn, sau đó chạy lại bộ tối ưu cho các ngày còn lại đến cuối tháng nhằm khôi phục tối đa sự công bằng sau các thay đổi đột xuất.'
+      + 'Giữ nguyên lịch trực các ngày trước mốc đã chọn. Hệ thống xếp lại các ngày còn lại đến cuối tháng để cân bằng số ca và giờ trực.'
       + '</div>'
       + '<div class="stack-form">'
       + '  <div class="form-field">'
-      + '    <label for="rebalance-from-day">Bắt đầu cân bằng lại từ ngày</label>'
+      + '    <label for="rebalance-from-day">Bắt đầu cân đối từ ngày</label>'
       + '    <select id="rebalance-from-day">' + opts + '</select>'
       + '  </div>'
       + '  <label class="inline-field">'
@@ -1166,7 +1166,7 @@
       + '  <button type="button" class="btn btn-accent" data-action="modal-run-rebalance">Chạy cân đối các ca sau</button>'
       + '</div>';
 
-    openModal('Tự động cân đối các ca sau', html);
+    openModal('Cân đối các ca sau', html);
   }
 
   function openEditMemberModal(ctx, memberId) {

@@ -134,12 +134,12 @@
     var actionBtnHtml = '';
 
     if (mode === 'android-prompt') {
-      textHtml = '<strong>Lưu ứng dụng Lịch Gác (ĐPNE03)</strong> vào màn hình chính để mở nhanh như app và dùng offline ổn định.';
+      textHtml = '<strong>Lưu ứng dụng Lịch Gác (ĐPNE03)</strong> vào màn hình chính để mở nhanh và dùng ngoại tuyến.';
       actionBtnHtml = '<button type="button" class="btn btn-sm btn-primary" id="btn-pwa-install-now">Lưu ứng dụng</button>';
     } else if (mode === 'ios-guide') {
-      textHtml = '<strong>Lưu trang Lịch Gác trên iOS:</strong> Bấm nút <strong>Chia sẻ (Share)</strong> trên Safari &rarr; chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong>.';
+      textHtml = '<strong>Lưu trang Lịch Gác trên iOS:</strong> Bấm nút <strong>Chia sẻ (Share)</strong> trên Safari, rồi chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong>.';
     } else if (mode === 'android-guide') {
-      textHtml = '<strong>Lưu ứng dụng trên Android:</strong> Mở menu <strong>&#8942;</strong> của trình duyệt &rarr; chọn <strong>Cài đặt ứng dụng / Thêm vào MH chính</strong>.';
+      textHtml = '<strong>Lưu ứng dụng trên Android:</strong> Mở menu <strong>&#8942;</strong> của trình duyệt, rồi chọn <strong>Cài đặt ứng dụng</strong> hoặc <strong>Thêm vào MH chính</strong>.';
     } else {
       return;
     }

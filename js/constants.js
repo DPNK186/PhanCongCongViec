@@ -14,9 +14,9 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.3.0';
   var APP_AUTHOR = 'ĐPNE03';
-  var APP_RELEASE_DATE = '2026-11-28';
+  var APP_RELEASE_DATE = '2026-12-06';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
 
   var STORAGE_KEY = 'guard_scheduler_state_v2';
