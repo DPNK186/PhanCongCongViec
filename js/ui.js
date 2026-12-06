@@ -10,6 +10,7 @@
       require('./constants.js'),
       require('./icons.js'),
       require('./state.js'),
+      require('./personnel.js'),
       require('./scheduler.js'),
       require('./advisory.js')
     );
@@ -19,11 +20,12 @@
       root.GuardApp.Constants,
       root.GuardApp.Icons,
       root.GuardApp.State,
+      root.GuardApp.Personnel,
       root.GuardApp.Scheduler,
       root.GuardApp.Advisory
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Constants, Icons, State, Scheduler, Advisory) {
+})(typeof self !== 'undefined' ? self : this, function (Constants, Icons, State, Personnel, Scheduler, Advisory) {
   'use strict';
 
   var lastFocusedElement = null;
@@ -283,10 +285,13 @@
     if (hlSel) {
       var prevHl = uiState.highlightMemberId || '';
       var hlHtml = '<option value="">-- Không tô sáng --</option>';
-      for (var i = 0; i < state.personnel.length; i++) {
-        var m = state.personnel[i];
+      var sortedHl = Personnel ? Personnel.sortPersonnelForDisplay(state.personnel) : { active: state.personnel, inactive: [] };
+      var visibleHl = sortedHl.active.concat(sortedHl.inactive);
+      for (var i = 0; i < visibleHl.length; i++) {
+        var m = visibleHl[i];
         var selAttr = m.id === prevHl ? ' selected' : '';
-        hlHtml += '<option value="' + escapeHtml(m.id) + '"' + selAttr + '>' + escapeHtml(m.name) + '</option>';
+        var suffix = m.status === 'inactive' ? ' (Inactive)' : '';
+        hlHtml += '<option value="' + escapeHtml(m.id) + '"' + selAttr + '>' + escapeHtml(m.name + suffix) + '</option>';
       }
       hlSel.innerHTML = hlHtml;
     }
@@ -527,6 +532,7 @@
 
     for (var i = 0; i < rowsData.length; i++) {
       var row = rowsData[i];
+      if (row.member && row.member.status === 'deleted' && row.actualShifts === 0) continue;
       var grp = Constants.GROUPS[row.group] || Constants.GROUPS.standard;
       var targetShifts = isCumulative ? row.totalTargetShifts : row.targetShifts;
       var targetHours = isCumulative ? row.totalTargetHours : row.targetHours;
@@ -627,6 +633,7 @@
 
     for (var i = 0; i < stats.members.length; i++) {
       var ms = stats.members[i];
+      if (ms.member && ms.member.status === 'deleted' && ms.actualShifts === 0) continue;
       var grp = Constants.GROUPS[ms.group] || Constants.GROUPS.standard;
       var pct = ms.targetShifts > 0 ? Math.min(100, Math.round((ms.actualShifts / ms.targetShifts) * 100)) : (ms.actualShifts === 0 ? 100 : 0);
 
@@ -658,15 +665,59 @@
 
   function renderPersonnelPanel(ctx, stats) {
     var state = ctx.state;
+    var uiState = ctx.uiState || {};
     var badgesEl = document.getElementById('roster-summary-badges');
     var container = document.getElementById('personnel-table-container');
+    var batchBtn = document.getElementById('btn-toggle-batch-edit');
+    var batchBar = document.getElementById('batch-edit-bar');
+    var showDelBtn = document.getElementById('btn-toggle-show-deleted');
     if (!container) return;
+
+    var sorted = Personnel
+      ? Personnel.sortPersonnelForDisplay(state.personnel)
+      : { active: state.personnel, inactive: [], deleted: [], ordered: state.personnel };
+
+    var isBatch = Boolean(uiState.batchEditMode);
+    var drafts = uiState.batchDrafts || {};
+    var dirtyCount = Object.keys(drafts).length;
+
+    if (batchBtn) {
+      batchBtn.classList.toggle('active', isBatch);
+      batchBtn.setAttribute('aria-pressed', isBatch ? 'true' : 'false');
+      batchBtn.textContent = isBatch ? 'Đang sửa nhanh trên bảng' : 'Sửa nhanh trên bảng';
+    }
+
+    if (batchBar) {
+      if (isBatch) {
+        batchBar.classList.remove('hidden');
+        batchBar.innerHTML = ''
+          + '<div class="batch-edit-info">'
+          + iconHtml('edit', { size: 15 })
+          + '<span><strong>Chế độ Batch Edit:</strong> Chạm (Tap) vào ô để sửa trực tiếp, vuốt (Swipe) để kéo bảng.</span>'
+          + (dirtyCount > 0 ? '<span class="badge badge-today">' + dirtyCount + ' dòng đã sửa</span>' : '')
+          + '</div>'
+          + '<div class="batch-edit-actions">'
+          + '  <button type="button" class="btn btn-sm btn-primary" data-action="batch-save"' + (dirtyCount === 0 ? ' disabled' : '') + '>Lưu thay đổi (' + dirtyCount + ')</button>'
+          + '  <button type="button" class="btn btn-sm btn-secondary" data-action="batch-cancel">Hủy</button>'
+          + '</div>';
+      } else {
+        batchBar.classList.add('hidden');
+        batchBar.innerHTML = '';
+      }
+    }
+
+    if (showDelBtn) {
+      var delLen = sorted.deleted.length;
+      showDelBtn.classList.toggle('hidden', delLen === 0);
+      showDelBtn.setAttribute('aria-pressed', uiState.showDeletedPersonnel ? 'true' : 'false');
+      showDelBtn.textContent = (uiState.showDeletedPersonnel ? 'Ẩn đã xóa (' : 'Hiện đã xóa (') + delLen + ')';
+    }
 
     var countEven = 0;
     var countOdd = 0;
     var countStd = 0;
-    for (var i = 0; i < state.personnel.length; i++) {
-      var g = state.personnel[i].group;
+    for (var i = 0; i < sorted.active.length; i++) {
+      var g = sorted.active[i].group;
       if (g === 'family_even') countEven++;
       else if (g === 'family_odd') countOdd++;
       else countStd++;
@@ -674,51 +725,118 @@
 
     if (badgesEl) {
       badgesEl.innerHTML = ''
-        + '<span class="badge badge-ok">Tổng: ' + state.personnel.length + '</span>'
+        + '<span class="badge badge-ok">Đang gác: ' + sorted.active.length + '</span>'
         + '<span class="badge badge-even">Chẵn: ' + countEven + '</span>'
         + '<span class="badge badge-odd">Lẻ: ' + countOdd + '</span>'
-        + '<span class="badge badge-std">TC: ' + countStd + '</span>';
+        + '<span class="badge badge-std">TC: ' + countStd + '</span>'
+        + (sorted.inactive.length > 0 ? '<span class="badge badge-warn">Inactive: ' + sorted.inactive.length + '</span>' : '');
     }
 
+    var colCount = isBatch ? 8 : 9;
     var html = '<table><thead><tr>'
       + '<th>STT</th>'
+      + '<th>Mã ID</th>'
       + '<th class="sticky-col">Họ và tên</th>'
       + '<th>Nhóm</th>'
+      + '<th>Trạng thái</th>'
       + '<th>Bắt đầu gác</th>'
       + '<th>Kết thúc gác</th>'
-      + '<th>Trạng thái T' + State.pad2(stats.month) + '</th>'
       + '<th>Ghi chú</th>'
-      + '<th>Thao tác</th>'
+      + (isBatch ? '' : '<th>Thao tác</th>')
       + '</tr></thead><tbody>';
 
-    for (var j = 0; j < state.personnel.length; j++) {
-      var m = state.personnel[j];
+    function renderMemberRow(m, seqNum, tier) {
+      var d = drafts[m.id] || {};
+      var effName = d.name !== undefined ? d.name : m.name;
+      var effGroup = d.group !== undefined ? d.group : m.group;
+      var effStatus = d.status !== undefined ? d.status : (Personnel ? Personnel.getMemberStatus(m) : (m.status || 'active'));
+      var effStart = d.dutyStartDate !== undefined ? d.dutyStartDate : (m.dutyStartDate || '');
+      var effEnd = d.dutyEndDate !== undefined ? d.dutyEndDate : (m.dutyEndDate || '');
+      var effNote = d.note !== undefined ? d.note : (m.note || '');
+
       var ms = stats.memberMap[m.id];
-      var grp = Constants.GROUPS[m.group] || Constants.GROUPS.standard;
-      var statusBadge = '<span class="badge badge-ok">Đang gác (' + ms.activeDays + ' ngày)</span>';
-      if (ms.rosterDays === 0) {
-        statusBadge = '<span class="badge badge-danger">Không gác tháng này</span>';
-      } else if (ms.inactiveDays > 0) {
-        statusBadge = '<span class="badge badge-warn">Gác ' + ms.rosterDays + '/' + ms.totalDaysInMonth + ' ngày</span>';
+      var grp = Constants.GROUPS[effGroup] || Constants.GROUPS.standard;
+      var stMeta = (Constants.PERSONNEL_STATUSES && Constants.PERSONNEL_STATUSES[effStatus]) || { label: 'Đang gác', badgeClass: 'badge-ok' };
+
+      var statusBadge = '<span class="badge ' + stMeta.badgeClass + '">' + stMeta.label + '</span>';
+      if (effStatus === 'active' && ms) {
+        if (ms.rosterDays === 0) {
+          statusBadge = '<span class="badge badge-danger">Ngoài TG T' + State.pad2(stats.month) + '</span>';
+        } else if (ms.inactiveDays > 0) {
+          statusBadge = '<span class="badge badge-warn">Gác ' + ms.rosterDays + '/' + ms.totalDaysInMonth + ' ngày</span>';
+        } else {
+          statusBadge = '<span class="badge badge-ok">Đang gác (' + ms.activeDays + ' ngày)</span>';
+        }
       }
 
-      html += '<tr>';
-      html += '<td class="num-cell">' + (j + 1) + '</td>';
-      html += '<td class="sticky-col"><strong>' + escapeHtml(m.name) + '</strong></td>';
-      html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
-      html += '<td class="num-cell">' + (m.dutyStartDate ? State.formatDateVN(m.dutyStartDate) : '<span class="day-meta">-</span>') + '</td>';
-      html += '<td class="num-cell">' + (m.dutyEndDate ? State.formatDateVN(m.dutyEndDate) : '<span class="day-meta">Đang trực</span>') + '</td>';
-      html += '<td class="num-cell">' + statusBadge + '</td>';
-      html += '<td>' + escapeHtml(m.note || '-') + '</td>';
-      html += '<td class="num-cell" style="white-space:nowrap">'
-        + '<button type="button" class="btn btn-sm btn-secondary" data-action="edit-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('edit', { size: 13 }) + '<span>Sửa</span></button> '
-        + '<button type="button" class="btn btn-sm btn-danger-outline" data-action="delete-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('trash', { size: 13 }) + '<span>Xóa</span></button>'
-        + '</td>';
-      html += '</tr>';
+      var rowCls = tier === 'inactive' ? 'row-inactive' : (tier === 'deleted' ? 'row-deleted' : '');
+      var canBatch = isBatch && tier !== 'deleted';
+
+      function batchAttrs(field) {
+        if (!canBatch) return '';
+        var dirtyCls = d[field] !== undefined ? ' is-dirty' : '';
+        return ' data-batch-cell="1" data-member-id="' + escapeHtml(m.id) + '" data-field="' + field + '" tabindex="0" role="button" title="Chạm (Tap) để sửa nhanh"' + (dirtyCls ? ' data-dirty="1"' : '');
+      }
+
+      function batchCellClass(baseCls, field) {
+        if (!canBatch) return baseCls;
+        return (baseCls ? baseCls + ' ' : '') + 'batch-cell' + (d[field] !== undefined ? ' is-dirty' : '');
+      }
+
+      var rHtml = '<tr class="' + rowCls + '">';
+      rHtml += '<td class="num-cell">' + seqNum + '</td>';
+      rHtml += '<td class="num-cell"><span class="member-id-code">' + escapeHtml(m.id) + '</span></td>';
+      rHtml += '<td class="' + batchCellClass('sticky-col', 'name') + '"' + batchAttrs('name') + '><strong>' + escapeHtml(effName) + '</strong></td>';
+      rHtml += '<td class="' + batchCellClass('', 'group') + '"' + batchAttrs('group') + '><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
+      rHtml += '<td class="' + batchCellClass('num-cell', 'status') + '"' + batchAttrs('status') + '>' + statusBadge + '</td>';
+      rHtml += '<td class="' + batchCellClass('num-cell', 'dutyStartDate') + '"' + batchAttrs('dutyStartDate') + '>' + (effStart ? State.formatDateVN(effStart) : '<span class="day-meta">-</span>') + '</td>';
+      rHtml += '<td class="' + batchCellClass('num-cell', 'dutyEndDate') + '"' + batchAttrs('dutyEndDate') + '>' + (effEnd ? State.formatDateVN(effEnd) : '<span class="day-meta">Đang trực</span>') + '</td>';
+      rHtml += '<td class="' + batchCellClass('', 'note') + '"' + batchAttrs('note') + '>' + escapeHtml(effNote || '-') + '</td>';
+
+      if (!isBatch) {
+        rHtml += '<td class="num-cell" style="white-space:nowrap">';
+        if (tier === 'deleted') {
+          rHtml += '<button type="button" class="btn btn-sm btn-primary" data-action="restore-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('refresh', { size: 13 }) + '<span>Khôi phục</span></button> '
+            + '<button type="button" class="btn btn-sm btn-danger-outline" data-action="hard-delete-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('trash', { size: 13 }) + '<span>Xóa vĩnh viễn</span></button>';
+        } else {
+          var toggleLabel = tier === 'inactive' ? 'Kích hoạt' : 'Inactive';
+          var toggleCls = tier === 'inactive' ? 'btn-accent' : 'btn-outline';
+          rHtml += '<button type="button" class="btn btn-sm ' + toggleCls + '" data-action="toggle-member-status" data-member-id="' + escapeHtml(m.id) + '">' + toggleLabel + '</button> ';
+          rHtml += '<button type="button" class="btn btn-sm btn-secondary" data-action="edit-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('edit', { size: 13 }) + '<span>Sửa</span></button> ';
+          rHtml += '<button type="button" class="btn btn-sm btn-danger-outline" data-action="delete-member" data-member-id="' + escapeHtml(m.id) + '">' + iconHtml('trash', { size: 13 }) + '<span>Xóa</span></button>';
+        }
+        rHtml += '</td>';
+      }
+
+      rHtml += '</tr>';
+      return rHtml;
     }
 
-    if (state.personnel.length === 0) {
-      html += '<tr><td colspan="8">'
+    var seq = 1;
+    for (var a = 0; a < sorted.active.length; a++) {
+      html += renderMemberRow(sorted.active[a], seq++, 'active');
+    }
+
+    if (sorted.inactive.length > 0) {
+      html += '<tr class="roster-section-row"><td colspan="' + colCount + '">Nhóm ngừng gác · Inactive (' + sorted.inactive.length + ')</td></tr>';
+      for (var inIdx = 0; inIdx < sorted.inactive.length; inIdx++) {
+        html += renderMemberRow(sorted.inactive[inIdx], seq++, 'inactive');
+      }
+    }
+
+    if (uiState.showDeletedPersonnel && sorted.deleted.length > 0) {
+      html += '<tr class="roster-section-row"><td colspan="' + colCount + '">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+        + '<span>Đã xóa · Giữ mã ID và lịch sử (' + sorted.deleted.length + ')</span>'
+        + (!isBatch ? '<button type="button" class="btn btn-sm btn-danger-outline" data-action="hard-delete-all-deleted">' + iconHtml('trash', { size: 13 }) + '<span>Xóa vĩnh viễn tất cả (' + sorted.deleted.length + ')</span></button>' : '')
+        + '</div></td></tr>';
+      for (var dIdx = 0; dIdx < sorted.deleted.length; dIdx++) {
+        html += renderMemberRow(sorted.deleted[dIdx], seq++, 'deleted');
+      }
+    }
+
+    if (sorted.active.length === 0 && sorted.inactive.length === 0 && (!uiState.showDeletedPersonnel || sorted.deleted.length === 0)) {
+      html += '<tr><td colspan="' + colCount + '">'
         + '<div class="empty-state-card" style="margin:6px 0">'
         + '  <div class="empty-state-lead">'
         + '    <div class="empty-state-icon">' + iconHtml('users', { size: 20 }) + '</div>'
@@ -747,12 +865,16 @@
       badgeEl.textContent = (state.absences || []).length + ' đợt';
     }
 
+    var sortedAbs = Personnel ? Personnel.sortPersonnelForDisplay(state.personnel) : { active: state.personnel, inactive: [] };
+    var absMembers = sortedAbs.active.concat(sortedAbs.inactive);
+
     if (absMemberSel) {
       var prevVal = absMemberSel.value;
       var opts = '';
-      for (var i = 0; i < state.personnel.length; i++) {
-        var m = state.personnel[i];
-        opts += '<option value="' + escapeHtml(m.id) + '"' + (m.id === prevVal ? ' selected' : '') + '>' + escapeHtml(m.name) + '</option>';
+      for (var i = 0; i < absMembers.length; i++) {
+        var m = absMembers[i];
+        var suf = m.status === 'inactive' ? ' (Inactive)' : '';
+        opts += '<option value="' + escapeHtml(m.id) + '"' + (m.id === prevVal ? ' selected' : '') + '>' + escapeHtml(m.name + suf) + '</option>';
       }
       absMemberSel.innerHTML = opts;
     }
@@ -760,9 +882,10 @@
     if (filterSel) {
       var prevF = ctx.uiState.absFilterMemberId || '';
       var fOpts = '<option value="">Tất cả quân nhân</option>';
-      for (var j = 0; j < state.personnel.length; j++) {
-        var mem = state.personnel[j];
-        fOpts += '<option value="' + escapeHtml(mem.id) + '"' + (mem.id === prevF ? ' selected' : '') + '>' + escapeHtml(mem.name) + '</option>';
+      for (var j = 0; j < absMembers.length; j++) {
+        var mem = absMembers[j];
+        var fSuf = mem.status === 'inactive' ? ' (Inactive)' : '';
+        fOpts += '<option value="' + escapeHtml(mem.id) + '"' + (mem.id === prevF ? ' selected' : '') + '>' + escapeHtml(mem.name + fSuf) + '</option>';
       }
       filterSel.innerHTML = fOpts;
     }
@@ -1179,27 +1302,53 @@
     }
     if (!member) return;
 
+    var extraFields = Constants.PERSONNEL_EXTRA_FIELDS || [];
+    var memberMeta = (member.meta && typeof member.meta === 'object') ? member.meta : {};
+    var extraHtml = '';
+    if (extraFields.length > 0) {
+      extraHtml += '<details class="formula-box" style="margin-top:4px"><summary>Thông tin bổ sung (Đơn vị, Năm sinh, Chức vụ...)</summary><div class="form-row-2" style="margin-top:10px">';
+      for (var ef = 0; ef < extraFields.length; ef++) {
+        var fDef = extraFields[ef];
+        extraHtml += '<div class="form-field">'
+          + '<label for="edit-member-meta-' + escapeHtml(fDef.key) + '">' + escapeHtml(fDef.label) + '</label>'
+          + '<input type="text" id="edit-member-meta-' + escapeHtml(fDef.key) + '" data-meta-key="' + escapeHtml(fDef.key) + '" placeholder="' + escapeHtml(fDef.placeholder || '') + '" value="' + escapeHtml(memberMeta[fDef.key] || '') + '">'
+          + '</div>';
+      }
+      extraHtml += '</div></details>';
+    }
+
+    var curStatus = Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active');
     var html = '<form id="form-edit-member" class="stack-form" data-member-id="' + escapeHtml(member.id) + '">'
+      + '  <div class="meta-note" style="margin-bottom:0">Mã định danh duy nhất: <strong>' + escapeHtml(member.id) + '</strong></div>'
       + '  <div class="form-field">'
       + '    <label for="edit-member-name">Họ và tên *</label>'
       + '    <input type="text" id="edit-member-name" value="' + escapeHtml(member.name) + '" required aria-describedby="err-edit-member-name">'
       + '    <span id="err-edit-member-name" class="field-error" role="alert"></span>'
       + '  </div>'
-      + '  <div class="form-field">'
-      + '    <label for="edit-member-group">Nhóm khu gia đình</label>'
-      + '    <select id="edit-member-group">'
-      + '      <option value="family_even"' + (member.group === 'family_even' ? ' selected' : '') + '>Khu GĐ ngày chẵn (miễn khung tối ngày chẵn)</option>'
-      + '      <option value="family_odd"' + (member.group === 'family_odd' ? ' selected' : '') + '>Khu GĐ ngày lẻ (miễn khung tối ngày lẻ)</option>'
-      + '      <option value="standard"' + (member.group === 'standard' ? ' selected' : '') + '>Tiêu chuẩn (không miễn trừ)</option>'
-      + '    </select>'
+      + '  <div class="form-row-2">'
+      + '    <div class="form-field">'
+      + '      <label for="edit-member-group">Nhóm khu gia đình</label>'
+      + '      <select id="edit-member-group">'
+      + '        <option value="family_even"' + (member.group === 'family_even' ? ' selected' : '') + '>Khu GĐ ngày chẵn</option>'
+      + '        <option value="family_odd"' + (member.group === 'family_odd' ? ' selected' : '') + '>Khu GĐ ngày lẻ</option>'
+      + '        <option value="standard"' + (member.group === 'standard' ? ' selected' : '') + '>Tiêu chuẩn</option>'
+      + '      </select>'
+      + '    </div>'
+      + '    <div class="form-field">'
+      + '      <label for="edit-member-status">Trạng thái</label>'
+      + '      <select id="edit-member-status">'
+      + '        <option value="active"' + (curStatus === 'active' ? ' selected' : '') + '>Đang gác (Active)</option>'
+      + '        <option value="inactive"' + (curStatus === 'inactive' ? ' selected' : '') + '>Ngừng gác (Inactive)</option>'
+      + '      </select>'
+      + '    </div>'
       + '  </div>'
       + '  <div class="form-row-2">'
       + '    <div class="form-field">'
-      + '      <label for="edit-member-start">Ngày bắt đầu gác (để trống nếu không giới hạn)</label>'
+      + '      <label for="edit-member-start">Ngày bắt đầu gác (tùy chọn)</label>'
       + '      <input type="date" id="edit-member-start" value="' + escapeHtml(member.dutyStartDate || '') + '">'
       + '    </div>'
       + '    <div class="form-field">'
-      + '      <label for="edit-member-end">Ngày kết thúc gác (để trống nếu đang trực)</label>'
+      + '      <label for="edit-member-end">Ngày kết thúc gác (tùy chọn)</label>'
       + '      <input type="date" id="edit-member-end" value="' + escapeHtml(member.dutyEndDate || '') + '" aria-describedby="err-edit-member-end">'
       + '      <span id="err-edit-member-end" class="field-error" role="alert"></span>'
       + '    </div>'
@@ -1208,6 +1357,7 @@
       + '    <label for="edit-member-note">Ghi chú</label>'
       + '    <input type="text" id="edit-member-note" value="' + escapeHtml(member.note || '') + '">'
       + '  </div>'
+      + extraHtml
       + '  <div class="toolbar-right">'
       + '    <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
       + '    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>'
@@ -1215,6 +1365,93 @@
       + '</form>';
 
     openModal('Cập nhật thông tin quân nhân', html);
+  }
+
+  function openDuplicateNameModal(incoming, matches) {
+    var html = '<div class="alert-box alert-warn">'
+      + '<strong>Phát hiện trùng tên:</strong> Đã có <strong>' + matches.length + '</strong> hồ sơ mang tên <strong>"' + escapeHtml(incoming.name) + '"</strong> trong hệ thống (kể cả ngừng gác hoặc đã xóa). Chọn khôi phục người cũ để giữ nguyên lịch sử hoặc xác nhận thêm người mới.'
+      + '</div>'
+      + '<div class="dup-match-list">';
+
+    for (var i = 0; i < matches.length; i++) {
+      var m = matches[i];
+      var grp = Constants.GROUPS[m.group] || Constants.GROUPS.standard;
+      var stKey = Personnel ? Personnel.getMemberStatus(m) : (m.status || 'active');
+      var stObj = (Constants.PERSONNEL_STATUSES && Constants.PERSONNEL_STATUSES[stKey]) || { label: 'Đang gác', badgeClass: 'badge-ok' };
+      var actionText = stKey === 'active' ? 'Cập nhật hồ sơ cũ' : 'Khôi phục người cũ';
+
+      html += '<div class="dup-match-card">'
+        + '<div>'
+        + '  <div><span class="member-id-code">' + escapeHtml(m.id) + '</span> <strong>' + escapeHtml(m.name) + '</strong> '
+        + '  <span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span> '
+        + '  <span class="badge ' + stObj.badgeClass + '">' + stObj.label + '</span></div>'
+        + (m.note ? '<div class="day-meta">Ghi chú: ' + escapeHtml(m.note) + '</div>' : '')
+        + '</div>'
+        + '<button type="button" class="btn btn-sm btn-primary" data-action="modal-dup-reuse-member" data-member-id="' + escapeHtml(m.id) + '">' + actionText + '</button>'
+        + '</div>';
+    }
+
+    html += '</div>'
+      + '<div class="toolbar-right" style="margin-top:14px">'
+      + '  <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
+      + '  <button type="button" class="btn btn-outline" data-action="modal-dup-create-new">Vẫn thêm người mới (tạo ID mới)</button>'
+      + '</div>';
+
+    openModal('Xác nhận trùng tên quân nhân', html);
+  }
+
+  function openPersonnelImportPreviewModal(parsed, opts) {
+    var options = opts || {};
+    var autoPurgeSample = Boolean(options.isSampleRoster);
+    var sampleCount = options.sampleCount || 0;
+    var dups = autoPurgeSample ? [] : (parsed.duplicateWarnings || []);
+
+    var html = '<div class="import-summary-grid">'
+      + '<div class="import-summary-box"><strong>' + (autoPurgeSample ? 0 : parsed.updatedCount) + '</strong><span>Cập nhật theo ID</span></div>'
+      + '<div class="import-summary-box"><strong>' + (autoPurgeSample ? parsed.parsedRows.length : parsed.addedCount) + '</strong><span>Thêm mới</span></div>'
+      + '<div class="import-summary-box"><strong>' + (parsed.inactiveCount || 0) + '</strong><span>Ngừng gác</span></div>'
+      + '<div class="import-summary-box"><strong>' + (parsed.deletedCount || 0) + '</strong><span>Đã xóa</span></div>'
+      + '</div>';
+
+    if (autoPurgeSample) {
+      html += '<div class="alert-box alert-info">'
+        + '<label class="inline-field" style="color:var(--text);cursor:pointer">'
+        + '  <input type="checkbox" id="import-purge-samples" checked>'
+        + '  <span><strong>Import lần đầu:</strong> Tự động xóa vĩnh viễn ' + sampleCount + ' quân nhân mẫu mặc định (p01–p13) và cấp mã mới sạch từ <code>QN001</code>.</span>'
+        + '</label>'
+        + '</div>';
+    }
+
+    if (dups.length > 0) {
+      html += '<div class="alert-box alert-warn">'
+        + 'Có <strong>' + dups.length + '</strong> dòng thêm mới bị trùng tên với hồ sơ đã tồn tại. Chọn hướng xử lý cho từng dòng bên dưới:'
+        + '</div>'
+        + '<div class="import-dup-list">';
+      for (var i = 0; i < dups.length; i++) {
+        var d = dups[i];
+        html += '<div class="dup-match-card">'
+          + '<div><strong>' + escapeHtml(d.incoming.name) + '</strong><div class="day-meta">Dòng CSV #' + (d.rowIndex + 1) + ' (chưa có mã ID khớp)</div></div>'
+          + '<select class="control-select" data-dup-row-index="' + d.rowIndex + '" aria-label="Xử lý trùng tên cho ' + escapeHtml(d.incoming.name) + '">'
+          + '<option value="create_new">Tạo người mới (cấp ID mới)</option>';
+        for (var j = 0; j < d.matches.length; j++) {
+          var mt = d.matches[j];
+          var stKey = Personnel ? Personnel.getMemberStatus(mt) : (mt.status || 'active');
+          var stObj = (Constants.PERSONNEL_STATUSES && Constants.PERSONNEL_STATUSES[stKey]) || { label: 'Đang gác' };
+          html += '<option value="merge:' + escapeHtml(mt.id) + '" selected>Dùng / khôi phục ' + escapeHtml(mt.id) + ' (' + escapeHtml(stObj.label) + ')</option>';
+        }
+        html += '</select></div>';
+      }
+      html += '</div>';
+    } else if (!autoPurgeSample) {
+      html += '<div class="alert-box alert-info">Không phát hiện trùng tên. File CSV chỉ cập nhật/thêm mới và không tự xóa vĩnh viễn dữ liệu cũ (hỗ trợ Hoàn tác bằng Ctrl+Z).</div>';
+    }
+
+    html += '<div class="toolbar-right" style="margin-top:14px">'
+      + '  <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
+      + '  <button type="button" class="btn btn-primary" data-action="modal-confirm-csv-import">Xác nhận nhập CSV</button>'
+      + '</div>';
+
+    openModal('Xem trước nhập CSV quân nhân', html);
   }
 
   function openSlotDetailModal(info) {
@@ -1250,6 +1487,8 @@
     openSwapModal: openSwapModal,
     openRebalanceModal: openRebalanceModal,
     openEditMemberModal: openEditMemberModal,
-    openSlotDetailModal: openSlotDetailModal
+    openSlotDetailModal: openSlotDetailModal,
+    openDuplicateNameModal: openDuplicateNameModal,
+    openPersonnelImportPreviewModal: openPersonnelImportPreviewModal
   };
 });

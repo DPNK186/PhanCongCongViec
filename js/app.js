@@ -8,6 +8,7 @@
   var GuardApp = root.GuardApp;
   var Constants = GuardApp.Constants;
   var State = GuardApp.State;
+  var Personnel = GuardApp.Personnel;
   var Scheduler = GuardApp.Scheduler;
   var Advisory = GuardApp.Advisory;
   var Export = GuardApp.Export;
@@ -24,7 +25,12 @@
     swapSourceCell: null,
     slotScope: 'month',
     slotMetric: 'both',
-    absFilterMemberId: ''
+    absFilterMemberId: '',
+    batchEditMode: false,
+    batchDrafts: {},
+    showDeletedPersonnel: false,
+    pendingAddMember: null,
+    pendingCsvImport: null
   };
   var currentStats = null;
 
@@ -275,9 +281,19 @@
           UI.showToast(parsed.error, 'danger');
           return;
         }
-        commitMutation(function (st) {
-          st.personnel = parsed.personnel;
-        }, 'Đã nhập CSV quân nhân: cập nhật ' + parsed.updatedCount + ', thêm mới ' + parsed.addedCount + ' người.');
+        var onlySamples = Boolean(Personnel && Personnel.isDefaultSampleRoster(appState.personnel));
+        var touchesSampleIds = parsed.parsedRows.some(function (r) {
+          return r.rawId && /^p(0[1-9]|1[0-3])$/i.test(r.rawId);
+        });
+        var shouldAutoPurge = onlySamples && !touchesSampleIds;
+        uiState.pendingCsvImport = {
+          parsed: parsed,
+          autoPurgeDefault: shouldAutoPurge
+        };
+        UI.openPersonnelImportPreviewModal(parsed, {
+          isSampleRoster: shouldAutoPurge,
+          sampleCount: appState.personnel.length
+        });
       };
       reader.readAsText(file, 'utf-8');
       e.target.value = '';
@@ -441,7 +457,33 @@
       });
     }
 
-    // Tab 3 Add member (with inline validation)
+    // Tab 3 Add member (with inline validation + duplicate name confirmation)
+    function finalizeAddNewMember(payload) {
+      commitMutation(function (st) {
+        var minSeq = (st.settings && st.settings.lastPersonnelSeq) || 0;
+        var newId = Personnel ? Personnel.nextPersonnelId(st.personnel, minSeq) : State.generateId('p');
+        st.personnel.push({
+          id: newId,
+          name: payload.name,
+          group: payload.group,
+          status: 'active',
+          dutyStartDate: payload.dutyStartDate,
+          dutyEndDate: payload.dutyEndDate,
+          note: payload.note,
+          meta: {}
+        });
+        if (Personnel && st.settings) {
+          st.settings.lastPersonnelSeq = Personnel.extractMaxSeq(st.personnel, minSeq);
+        }
+      }, 'Đã thêm quân nhân "' + payload.name + '" vào danh sách.');
+
+      if (formAddMember) {
+        formAddMember.reset();
+        formAddMember.classList.add('hidden');
+        setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
+      }
+    }
+
     if (formAddMember) {
       formAddMember.noValidate = true;
       formAddMember.addEventListener('input', function () { UI.clearFormErrors(formAddMember); });
@@ -467,20 +509,80 @@
           return;
         }
 
-        commitMutation(function (st) {
-          st.personnel.push({
-            id: State.generateId('p'),
-            name: name,
-            group: group,
-            dutyStartDate: start,
-            dutyEndDate: end,
-            note: note
-          });
-        }, 'Đã thêm quân nhân "' + name + '" vào danh sách.');
+        var payload = {
+          name: name,
+          group: group,
+          dutyStartDate: start,
+          dutyEndDate: end,
+          note: note
+        };
 
-        e.target.reset();
-        e.target.classList.add('hidden');
-        setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
+        var duplicates = Personnel ? Personnel.findDuplicateNames(appState.personnel, name) : [];
+        if (duplicates.length > 0) {
+          uiState.pendingAddMember = payload;
+          UI.openDuplicateNameModal(payload, duplicates);
+          return;
+        }
+
+        finalizeAddNewMember(payload);
+      });
+    }
+
+    // Batch Edit toggle & bar actions
+    var btnToggleBatch = document.getElementById('btn-toggle-batch-edit');
+    if (btnToggleBatch) {
+      btnToggleBatch.addEventListener('click', function () {
+        if (uiState.batchEditMode) {
+          if (Object.keys(uiState.batchDrafts).length > 0 && !confirm('Thoát chế độ sửa nhanh và hủy các thay đổi chưa lưu?')) {
+            return;
+          }
+          uiState.batchEditMode = false;
+          uiState.batchDrafts = {};
+        } else {
+          uiState.batchEditMode = true;
+          uiState.batchDrafts = {};
+        }
+        refreshUI();
+      });
+    }
+
+    var btnToggleShowDeleted = document.getElementById('btn-toggle-show-deleted');
+    if (btnToggleShowDeleted) {
+      btnToggleShowDeleted.addEventListener('click', function () {
+        uiState.showDeletedPersonnel = !uiState.showDeletedPersonnel;
+        refreshUI();
+      });
+    }
+
+    var batchBarEl = document.getElementById('batch-edit-bar');
+    if (batchBarEl) {
+      batchBarEl.addEventListener('click', function (e) {
+        if (e.target.closest('[data-action="batch-cancel"]')) {
+          uiState.batchEditMode = false;
+          uiState.batchDrafts = {};
+          refreshUI();
+          return;
+        }
+        if (e.target.closest('[data-action="batch-save"]')) {
+          if (!Personnel) return;
+          var res = Personnel.applyBatchChanges(appState.personnel, uiState.batchDrafts);
+          if (!res.ok) {
+            UI.showToast(res.error, 'danger');
+            return;
+          }
+          if (res.updatedCount === 0) {
+            uiState.batchEditMode = false;
+            uiState.batchDrafts = {};
+            refreshUI();
+            return;
+          }
+          commitMutation(function (st) {
+            st.personnel = res.personnel;
+          }, 'Đã lưu cập nhật hàng loạt cho ' + res.updatedCount + ' quân nhân.');
+          uiState.batchEditMode = false;
+          uiState.batchDrafts = {};
+          refreshUI();
+        }
       });
     }
 
@@ -497,7 +599,163 @@
 
     document.getElementById('btn-reset-default-roster').addEventListener('click', resetToDefaultRoster);
 
-    document.getElementById('personnel-table-container').addEventListener('click', function (e) {
+    var personnelContainerEl = document.getElementById('personnel-table-container');
+
+    function getMemberById(id) {
+      for (var i = 0; i < appState.personnel.length; i++) {
+        if (appState.personnel[i].id === id) return appState.personnel[i];
+      }
+      return null;
+    }
+
+    function recordBatchDraft(memberId, field, value) {
+      var member = getMemberById(memberId);
+      if (!member) return;
+      var origVal = field === 'status'
+        ? (Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active'))
+        : (member[field] || '');
+      if (!uiState.batchDrafts[memberId]) uiState.batchDrafts[memberId] = {};
+      if (String(value) === String(origVal)) {
+        delete uiState.batchDrafts[memberId][field];
+        if (Object.keys(uiState.batchDrafts[memberId]).length === 0) {
+          delete uiState.batchDrafts[memberId];
+        }
+      } else {
+        uiState.batchDrafts[memberId][field] = value;
+      }
+    }
+
+    function activateBatchCellEditor(cell) {
+      if (!cell || cell.classList.contains('is-editing')) return;
+      var memberId = cell.getAttribute('data-member-id');
+      var field = cell.getAttribute('data-field');
+      var member = getMemberById(memberId);
+      if (!member) return;
+
+      var draft = uiState.batchDrafts[memberId] || {};
+      var currentVal = draft[field] !== undefined
+        ? draft[field]
+        : (field === 'status' ? (Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active')) : (member[field] || ''));
+
+      cell.classList.add('is-editing');
+      var editor = null;
+
+      if (field === 'group') {
+        editor = document.createElement('select');
+        editor.className = 'control-select batch-inline-select';
+        editor.innerHTML = ''
+          + '<option value="family_even">GĐ Chẵn</option>'
+          + '<option value="family_odd">GĐ Lẻ</option>'
+          + '<option value="standard">Tiêu chuẩn</option>';
+        editor.value = currentVal;
+      } else if (field === 'status') {
+        editor = document.createElement('select');
+        editor.className = 'control-select batch-inline-select';
+        editor.innerHTML = ''
+          + '<option value="active">Đang gác</option>'
+          + '<option value="inactive">Ngừng gác (Inactive)</option>';
+        editor.value = currentVal;
+      } else {
+        editor = document.createElement('input');
+        editor.type = (field === 'dutyStartDate' || field === 'dutyEndDate') ? 'date' : 'text';
+        editor.className = 'batch-inline-input';
+        editor.value = currentVal;
+      }
+
+      cell.innerHTML = '';
+      cell.appendChild(editor);
+      editor.focus();
+      if (editor.select) editor.select();
+
+      var finished = false;
+      function commitCell(saveVal) {
+        if (finished) return;
+        finished = true;
+        if (saveVal) {
+          recordBatchDraft(memberId, field, editor.value);
+        }
+        var prevScrollLeft = personnelContainerEl.scrollLeft;
+        var prevScrollTop = personnelContainerEl.scrollTop;
+        refreshUI();
+        personnelContainerEl.scrollLeft = prevScrollLeft;
+        personnelContainerEl.scrollTop = prevScrollTop;
+      }
+
+      editor.addEventListener('blur', function () { commitCell(true); });
+      if (editor.tagName === 'SELECT') {
+        editor.addEventListener('change', function () { commitCell(true); });
+      }
+      editor.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          commitCell(true);
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          commitCell(false);
+        }
+      });
+    }
+
+    // Mobile-safe Tap vs Swipe detection via Pointer Events
+    var batchPointer = null;
+    var TAP_SLOP_PX = 8;
+
+    personnelContainerEl.addEventListener('pointerdown', function (e) {
+      if (!uiState.batchEditMode) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.target.closest('input, select, button')) return;
+      var cell = e.target.closest('[data-batch-cell="1"]');
+      if (!cell || cell.classList.contains('is-editing')) return;
+      batchPointer = {
+        pointerId: e.pointerId,
+        cell: cell,
+        startX: e.clientX,
+        startY: e.clientY,
+        scrollLeft: personnelContainerEl.scrollLeft,
+        scrollTop: personnelContainerEl.scrollTop,
+        swiped: false
+      };
+    });
+
+    personnelContainerEl.addEventListener('pointermove', function (e) {
+      if (!batchPointer || e.pointerId !== batchPointer.pointerId) return;
+      var dx = e.clientX - batchPointer.startX;
+      var dy = e.clientY - batchPointer.startY;
+      var dScrollX = Math.abs(personnelContainerEl.scrollLeft - batchPointer.scrollLeft);
+      var dScrollY = Math.abs(personnelContainerEl.scrollTop - batchPointer.scrollTop);
+      if (Math.hypot(dx, dy) > TAP_SLOP_PX || dScrollX > 2 || dScrollY > 2) {
+        batchPointer.swiped = true;
+      }
+    });
+
+    personnelContainerEl.addEventListener('pointercancel', function () {
+      batchPointer = null;
+    });
+
+    personnelContainerEl.addEventListener('pointerup', function (e) {
+      if (!batchPointer || e.pointerId !== batchPointer.pointerId) return;
+      var info = batchPointer;
+      batchPointer = null;
+      var dx = e.clientX - info.startX;
+      var dy = e.clientY - info.startY;
+      var dScrollX = Math.abs(personnelContainerEl.scrollLeft - info.scrollLeft);
+      var dScrollY = Math.abs(personnelContainerEl.scrollTop - info.scrollTop);
+      if (!info.swiped && Math.hypot(dx, dy) <= TAP_SLOP_PX && dScrollX <= 2 && dScrollY <= 2) {
+        activateBatchCellEditor(info.cell);
+      }
+    });
+
+    personnelContainerEl.addEventListener('keydown', function (e) {
+      if (!uiState.batchEditMode) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('input, select, button')) return;
+      var cell = e.target.closest('[data-batch-cell="1"]');
+      if (!cell) return;
+      e.preventDefault();
+      activateBatchCellEditor(cell);
+    });
+
+    personnelContainerEl.addEventListener('click', function (e) {
       if (e.target.closest('[data-action="empty-add-member"]')) {
         if (formAddMember && formAddMember.classList.contains('hidden')) {
           formAddMember.classList.remove('hidden');
@@ -511,6 +769,65 @@
         resetToDefaultRoster();
         return;
       }
+      var toggleStatusBtn = e.target.closest('[data-action="toggle-member-status"]');
+      if (toggleStatusBtn && Personnel) {
+        var stId = toggleStatusBtn.getAttribute('data-member-id');
+        var stMem = getMemberById(stId);
+        if (!stMem) return;
+        var nextSt = Personnel.getMemberStatus(stMem) === 'inactive' ? 'active' : 'inactive';
+        commitMutation(function (st) {
+          Personnel.setMemberStatus(st.personnel, stId, nextSt);
+        }, nextSt === 'inactive'
+          ? 'Đã chuyển "' + stMem.name + '" sang nhóm Ngừng gác (Inactive).'
+          : 'Đã kích hoạt lại "' + stMem.name + '" vào danh sách đang gác.', 'info');
+        return;
+      }
+      var restoreBtn = e.target.closest('[data-action="restore-member"]');
+      if (restoreBtn && Personnel) {
+        var rId = restoreBtn.getAttribute('data-member-id');
+        var rMem = getMemberById(rId);
+        if (!rMem) return;
+        commitMutation(function (st) {
+          Personnel.restoreMember(st.personnel, rId);
+        }, 'Đã khôi phục "' + rMem.name + '" (' + rId + ') vào danh sách đang gác.');
+        return;
+      }
+      var hardDelBtn = e.target.closest('[data-action="hard-delete-member"]');
+      if (hardDelBtn && Personnel) {
+        var hdId = hardDelBtn.getAttribute('data-member-id');
+        var hdMem = getMemberById(hdId);
+        if (!hdMem) return;
+        var hist = Personnel.countMemberShiftHistory(appState, hdId);
+        var confirmMsg = hist.totalShifts > 0
+          ? 'CẢNH BÁO: "' + hdMem.name + '" (' + hdId + ') đang có ' + hist.totalShifts + ' ca trực trong lịch sử (' + hist.months.join(', ') + ').\nXóa vĩnh viễn sẽ để trống tên ở các ca cũ này (mã ID vẫn được giữ không cấp trùng). Tiếp tục xóa vĩnh viễn?'
+          : 'Xóa vĩnh viễn "' + hdMem.name + '" (' + hdId + ') khỏi máy? (Chưa có lịch sử ca gác nào).';
+        if (!confirm(confirmMsg)) return;
+        commitMutation(function (st) {
+          Personnel.hardDeleteMember(st, hdId);
+        }, 'Đã xóa vĩnh viễn "' + hdMem.name + '" (' + hdId + ').', 'warn');
+        return;
+      }
+      var hardDelAllBtn = e.target.closest('[data-action="hard-delete-all-deleted"]');
+      if (hardDelAllBtn && Personnel) {
+        var deletedIds = [];
+        var totalHistShifts = 0;
+        for (var di = 0; di < appState.personnel.length; di++) {
+          var dm = appState.personnel[di];
+          if (Personnel.getMemberStatus(dm) === 'deleted') {
+            deletedIds.push(dm.id);
+            totalHistShifts += Personnel.countMemberShiftHistory(appState, dm.id).totalShifts;
+          }
+        }
+        if (deletedIds.length === 0) return;
+        var allMsg = totalHistShifts > 0
+          ? 'CẢNH BÁO: Có ' + deletedIds.length + ' hồ sơ trong mục Đã xóa (gồm ' + totalHistShifts + ' ca lịch sử).\nXóa vĩnh viễn tất cả sẽ để trống tên ở các ca cũ. Bạn có chắc muốn tiếp tục?'
+          : 'Xóa vĩnh viễn toàn bộ ' + deletedIds.length + ' hồ sơ trong mục Đã xóa?';
+        if (!confirm(allMsg)) return;
+        commitMutation(function (st) {
+          Personnel.purgeMembersByIds(st, deletedIds);
+        }, 'Đã xóa vĩnh viễn ' + deletedIds.length + ' hồ sơ khỏi mục Đã xóa.', 'warn');
+        return;
+      }
       var editBtn = e.target.closest('[data-action="edit-member"]');
       if (editBtn) {
         UI.openEditMemberModal(getCtx(), editBtn.getAttribute('data-member-id'));
@@ -519,28 +836,18 @@
       var delBtn = e.target.closest('[data-action="delete-member"]');
       if (delBtn) {
         var id = delBtn.getAttribute('data-member-id');
-        var member = null;
-        for (var i = 0; i < appState.personnel.length; i++) {
-          if (appState.personnel[i].id === id) { member = appState.personnel[i]; break; }
-        }
+        var member = getMemberById(id);
         if (!member) return;
-        if (!confirm('Xóa "' + member.name + '" khỏi danh sách?\nMẹo: Nếu muốn giữ lịch sử các tháng trước, hãy bấm "Sửa" và đặt "Ngày kết thúc gác" thay vì xóa hẳn.')) {
+        if (!confirm('Chuyển "' + member.name + '" (' + member.id + ') vào mục Đã xóa?\nLịch sử các tháng đã gác và mã ID vẫn được giữ nguyên để có thể khôi phục hoặc đối chiếu trong CSV.')) {
           return;
         }
         commitMutation(function (st) {
-          st.personnel = st.personnel.filter(function (p) { return p.id !== id; });
-          st.absences = st.absences.filter(function (a) { return a.memberId !== id; });
-          var schKeys = Object.keys(st.schedules || {});
-          for (var s = 0; s < schKeys.length; s++) {
-            var entries = st.schedules[schKeys[s]].entries || {};
-            var eKeys = Object.keys(entries);
-            for (var ek = 0; ek < eKeys.length; ek++) {
-              if (entries[eKeys[ek]].memberId === id) {
-                entries[eKeys[ek]].memberId = null;
-              }
-            }
+          if (Personnel) {
+            Personnel.softDeleteMember(st.personnel, id);
+          } else {
+            st.personnel = st.personnel.filter(function (p) { return p.id !== id; });
           }
-        }, 'Đã xóa "' + member.name + '" khỏi danh sách.', 'info');
+        }, 'Đã chuyển "' + member.name + '" vào mục Đã xóa (giữ nguyên ID và lịch sử).', 'info');
       }
     });
 
@@ -889,6 +1196,78 @@
         var keepLocked = document.getElementById('rebalance-keep-locked').checked;
         UI.closeModal();
         runGenerate(fromDay, keepLocked);
+        return;
+      }
+
+      if (action === 'modal-dup-create-new') {
+        var pendingNew = uiState.pendingAddMember;
+        uiState.pendingAddMember = null;
+        UI.closeModal();
+        if (pendingNew) finalizeAddNewMember(pendingNew);
+        return;
+      }
+
+      if (action === 'modal-dup-reuse-member') {
+        var targetId = btn.getAttribute('data-member-id');
+        var pendingReuse = uiState.pendingAddMember;
+        uiState.pendingAddMember = null;
+        UI.closeModal();
+        if (targetId && Personnel) {
+          commitMutation(function (st) {
+            Personnel.restoreMember(st.personnel, targetId, pendingReuse || {});
+          }, 'Đã khôi phục / cập nhật hồ sơ cũ (' + targetId + ') vào danh sách đang gác.');
+          if (formAddMember) {
+            formAddMember.reset();
+            formAddMember.classList.add('hidden');
+            setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
+          }
+        }
+        return;
+      }
+
+      if (action === 'modal-confirm-csv-import') {
+        var pendingWrap = uiState.pendingCsvImport;
+        uiState.pendingCsvImport = null;
+        if (!pendingWrap || !pendingWrap.parsed) {
+          UI.closeModal();
+          return;
+        }
+        var parsedObj = pendingWrap.parsed;
+        var purgeCheckbox = document.getElementById('import-purge-samples');
+        var shouldPurgeSamples = purgeCheckbox ? Boolean(purgeCheckbox.checked) : false;
+
+        var resolutions = {};
+        var selects = document.querySelectorAll('#modal-body [data-dup-row-index]');
+        for (var si = 0; si < selects.length; si++) {
+          var rowIdx = selects[si].getAttribute('data-dup-row-index');
+          var val = selects[si].value || 'create_new';
+          if (val.indexOf('merge:') === 0) {
+            resolutions[rowIdx] = { mode: 'merge', targetId: val.slice(6) };
+          } else {
+            resolutions[rowIdx] = { mode: 'create_new' };
+          }
+        }
+        var minSeq = (appState.settings && appState.settings.lastPersonnelSeq) || 0;
+        var applied = Export.applyPersonnelImportPlan(appState.personnel, parsedObj.parsedRows, resolutions, {
+          replaceSampleRoster: shouldPurgeSamples,
+          minSeq: minSeq
+        });
+        UI.closeModal();
+        commitMutation(function (st) {
+          if (shouldPurgeSamples && Personnel) {
+            var oldSampleIds = st.personnel.map(function (p) { return p.id; });
+            Personnel.purgeMembersByIds(st, oldSampleIds);
+            if (st.settings) st.settings.lastPersonnelSeq = 0;
+          }
+          st.personnel = applied.personnel;
+          if (Personnel && st.settings) {
+            st.settings.lastPersonnelSeq = Personnel.extractMaxSeq(st.personnel, st.settings.lastPersonnelSeq || 0);
+          }
+        }, shouldPurgeSamples
+          ? 'Đã xóa vĩnh viễn ' + applied.purgedSampleCount + ' quân nhân mẫu và nhập ' + applied.addedCount + ' quân nhân mới.'
+          : 'Đã nhập CSV: cập nhật ' + applied.updatedCount
+            + ', gộp trùng tên ' + applied.mergedCount
+            + ', thêm mới ' + applied.addedCount + ' người.');
       }
     });
 
@@ -906,9 +1285,18 @@
       var endInput = document.getElementById('edit-member-end');
       var name = nameInput.value.trim();
       var group = document.getElementById('edit-member-group').value;
+      var statusEl = document.getElementById('edit-member-status');
+      var status = statusEl ? statusEl.value : 'active';
       var start = document.getElementById('edit-member-start').value;
       var end = endInput.value;
       var note = document.getElementById('edit-member-note').value.trim();
+
+      var metaPatch = {};
+      var metaInputs = e.target.querySelectorAll('[data-meta-key]');
+      for (var mi = 0; mi < metaInputs.length; mi++) {
+        var mk = metaInputs[mi].getAttribute('data-meta-key');
+        metaPatch[mk] = metaInputs[mi].value.trim();
+      }
 
       if (!name) {
         UI.setFieldError('edit-member-name', 'err-edit-member-name', 'Vui lòng nhập họ và tên quân nhân.');
@@ -926,9 +1314,12 @@
           if (st.personnel[i].id === memberId) {
             st.personnel[i].name = name;
             st.personnel[i].group = group;
+            st.personnel[i].status = status;
             st.personnel[i].dutyStartDate = start;
             st.personnel[i].dutyEndDate = end;
             st.personnel[i].note = note;
+            var mergedMeta = Object.assign({}, st.personnel[i].meta || {}, metaPatch);
+            st.personnel[i].meta = Personnel ? Personnel.sanitizeMeta(mergedMeta) : mergedMeta;
             break;
           }
         }

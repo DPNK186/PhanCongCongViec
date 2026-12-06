@@ -14,7 +14,7 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.4.0';
   var APP_AUTHOR = 'ĐPNE03';
   var APP_RELEASE_DATE = '2026-12-06';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
@@ -104,6 +104,37 @@
     duty:  { id: 'duty',  label: 'Công tác',  shortLabel: 'Công tác' }
   };
 
+  var PERSONNEL_STATUSES = {
+    active: {
+      id: 'active',
+      label: 'Đang gác',
+      shortLabel: 'Đang gác',
+      badgeClass: 'badge-ok'
+    },
+    inactive: {
+      id: 'inactive',
+      label: 'Ngừng gác',
+      shortLabel: 'Inactive',
+      badgeClass: 'badge-warn'
+    },
+    deleted: {
+      id: 'deleted',
+      label: 'Đã xóa',
+      shortLabel: 'Đã xóa',
+      badgeClass: 'badge-danger'
+    }
+  };
+
+  /**
+   * Danh mục trường thông tin mở rộng cho quân nhân (lưu trong member.meta).
+   * Dễ dàng bổ sung thêm trường mới trong tương lai mà không cần migrate schema.
+   */
+  var PERSONNEL_EXTRA_FIELDS = [
+    { key: 'unit', label: 'Đơn vị', placeholder: 'VD: Trung đội 1', aliases: ['unit', 'đơn vị', 'don vi'] },
+    { key: 'birthYear', label: 'Năm sinh', placeholder: 'VD: 1998', aliases: ['birthyear', 'năm sinh', 'nam sinh'] },
+    { key: 'position', label: 'Chức vụ', placeholder: 'VD: Tiểu đội trưởng', aliases: ['position', 'chức vụ', 'chuc vu'] }
+  ];
+
   var WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
   var DEFAULT_SETTINGS = {
@@ -130,6 +161,8 @@
     SHIFT_PRESETS: SHIFT_PRESETS,
     DEFAULT_PERSONNEL: DEFAULT_PERSONNEL,
     ABSENCE_TYPES: ABSENCE_TYPES,
+    PERSONNEL_STATUSES: PERSONNEL_STATUSES,
+    PERSONNEL_EXTRA_FIELDS: PERSONNEL_EXTRA_FIELDS,
     WEEKDAY_VI: WEEKDAY_VI,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS
   };

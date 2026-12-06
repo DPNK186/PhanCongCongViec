@@ -8,6 +8,7 @@
     module.exports = factory(
       require('./constants.js'),
       require('./state.js'),
+      require('./personnel.js'),
       require('./scheduler.js')
     );
   } else {
@@ -15,10 +16,11 @@
     root.GuardApp.Export = factory(
       root.GuardApp.Constants,
       root.GuardApp.State,
+      root.GuardApp.Personnel,
       root.GuardApp.Scheduler
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Constants, State, Scheduler) {
+})(typeof self !== 'undefined' ? self : this, function (Constants, State, Personnel, Scheduler) {
   'use strict';
 
   var DEFAULT_CSV_DELIMITER = ';';
@@ -365,23 +367,86 @@
   }
 
   /**
-   * 5. CSV độc lập Menu 3A: Danh sách Quân nhân (cột chuẩn phục vụ Mass Edit & Import lại)
+   * 5. CSV độc lập Menu 3A: Danh sách Quân nhân (Tiếng Việt dễ đọc, phân tách rõ Active / Inactive / Đã xóa,
+   * giữ nguyên Unique ID kể cả người đã xóa và bảo toàn các cột thông tin mở rộng meta).
    */
-  function buildPersonnelCSV(state) {
-    var lines = [];
-    lines.push(csvRow(['id', 'name', 'group', 'dutyStartDate', 'dutyEndDate', 'note']));
-    var list = (state && state.personnel) || [];
-    for (var i = 0; i < list.length; i++) {
-      var m = list[i];
-      lines.push(csvRow([
-        m.id,
-        m.name,
-        m.group,
-        m.dutyStartDate || '',
-        m.dutyEndDate || '',
-        m.note || ''
-      ]));
+  function collectExtraMetaColumns(list) {
+    var cols = [];
+    var seen = {};
+    var reg = Constants.PERSONNEL_EXTRA_FIELDS || [];
+    for (var i = 0; i < reg.length; i++) {
+      cols.push({ key: reg[i].key, label: reg[i].label });
+      seen[reg[i].key] = true;
     }
+    for (var j = 0; j < list.length; j++) {
+      var meta = list[j] && list[j].meta;
+      if (!meta || typeof meta !== 'object') continue;
+      var mKeys = Object.keys(meta);
+      for (var k = 0; k < mKeys.length; k++) {
+        if (!seen[mKeys[k]]) {
+          seen[mKeys[k]] = true;
+          cols.push({ key: mKeys[k], label: mKeys[k] });
+        }
+      }
+    }
+    return cols;
+  }
+
+  function formatMemberCSVRow(m, extraCols) {
+    var grpObj = Constants.GROUPS[m.group] || Constants.GROUPS.standard;
+    var stKey = Personnel ? Personnel.getMemberStatus(m) : (m.status || 'active');
+    var stObj = (Constants.PERSONNEL_STATUSES && Constants.PERSONNEL_STATUSES[stKey]) || { label: 'Đang gác' };
+    var row = [
+      m.id,
+      m.name,
+      grpObj.shortLabel,
+      stObj.label,
+      m.dutyStartDate || '',
+      m.dutyEndDate || '',
+      m.note || ''
+    ];
+    var meta = (m && m.meta && typeof m.meta === 'object') ? m.meta : {};
+    for (var i = 0; i < extraCols.length; i++) {
+      row.push(meta[extraCols[i].key] || '');
+    }
+    return csvRow(row);
+  }
+
+  function buildPersonnelCSV(state) {
+    var list = (state && state.personnel) || [];
+    var extraCols = collectExtraMetaColumns(list);
+    var header = ['id', 'Họ và tên', 'Nhóm', 'Trạng thái', 'Bắt đầu gác', 'Kết thúc gác', 'Ghi chú'];
+    for (var c = 0; c < extraCols.length; c++) {
+      header.push(extraCols[c].label);
+    }
+
+    var sorted = Personnel
+      ? Personnel.sortPersonnelForDisplay(list)
+      : { active: list, inactive: [], deleted: [] };
+
+    var lines = [];
+    lines.push(csvRow(header));
+
+    for (var i = 0; i < sorted.active.length; i++) {
+      lines.push(formatMemberCSVRow(sorted.active[i], extraCols));
+    }
+
+    if (sorted.inactive.length > 0) {
+      lines.push('');
+      lines.push(csvRow(['# --- NHÓM NGỪNG GÁC (INACTIVE) ---']));
+      for (var j = 0; j < sorted.inactive.length; j++) {
+        lines.push(formatMemberCSVRow(sorted.inactive[j], extraCols));
+      }
+    }
+
+    if (sorted.deleted.length > 0) {
+      lines.push('');
+      lines.push(csvRow(['# --- ĐÃ XÓA (GIỮ MÃ ID VÀ LỊCH SỬ) ---']));
+      for (var k = 0; k < sorted.deleted.length; k++) {
+        lines.push(formatMemberCSVRow(sorted.deleted[k], extraCols));
+      }
+    }
+
     return '\uFEFF' + lines.join('\r\n');
   }
 
@@ -397,6 +462,16 @@
     return 'standard';
   }
 
+  function normalizeImportedStatus(rawStatus) {
+    if (Personnel && typeof Personnel.normalizeStatus === 'function') {
+      return Personnel.normalizeStatus(rawStatus);
+    }
+    var s = String(rawStatus || '').trim().toLowerCase();
+    if (s === 'deleted' || s.indexOf('xóa') !== -1 || s.indexOf('xoa') !== -1) return 'deleted';
+    if (s === 'inactive' || s.indexOf('ngừng') !== -1 || s.indexOf('ngung') !== -1) return 'inactive';
+    return 'active';
+  }
+
   function normalizeImportedDate(rawDate) {
     var s = String(rawDate || '').trim();
     if (!s || s === '-') return '';
@@ -409,47 +484,162 @@
     return '';
   }
 
+  function matchExtraFieldKey(rawHeader) {
+    var norm = String(rawHeader || '').trim().toLowerCase();
+    var reg = Constants.PERSONNEL_EXTRA_FIELDS || [];
+    for (var i = 0; i < reg.length; i++) {
+      var aliases = reg[i].aliases || [];
+      if (norm === reg[i].key.toLowerCase() || norm === reg[i].label.toLowerCase() || aliases.indexOf(norm) !== -1) {
+        return reg[i].key;
+      }
+    }
+    return String(rawHeader || '').trim();
+  }
+
+  function applyPersonnelImportPlan(existingPersonnel, parsedRows, duplicateResolutions, options) {
+    var opts = options || {};
+    var replaceSamples = Boolean(opts.replaceSampleRoster);
+    var minSeq = typeof opts.minSeq === 'number' ? opts.minSeq : 0;
+
+    var nextList = replaceSamples ? [] : State.cloneDeep(existingPersonnel || []);
+    if (replaceSamples) {
+      minSeq = 0;
+    }
+
+    var idxById = {};
+    for (var i = 0; i < nextList.length; i++) {
+      idxById[nextList[i].id] = i;
+    }
+
+    var resolutions = duplicateResolutions || {};
+    var updatedCount = 0;
+    var addedCount = 0;
+    var mergedCount = 0;
+    var inactiveCount = 0;
+    var deletedCount = 0;
+    var purgedSampleCount = replaceSamples ? (existingPersonnel || []).length : 0;
+
+    for (var r = 0; r < parsedRows.length; r++) {
+      var item = parsedRows[r];
+      var res = resolutions[item.rowIndex];
+      var target = null;
+
+      if (item.rawId && idxById[item.rawId] !== undefined) {
+        target = nextList[idxById[item.rawId]];
+        updatedCount++;
+      } else if (!replaceSamples && res && res.mode === 'merge' && res.targetId && idxById[res.targetId] !== undefined) {
+        target = nextList[idxById[res.targetId]];
+        mergedCount++;
+      }
+
+      if (target) {
+        target.name = item.name;
+        target.group = item.group;
+        target.status = item.hasStatusCol ? item.status : (target.status || 'active');
+        if (res && res.mode === 'merge' && !item.hasStatusCol && target.status !== 'active') {
+          target.status = 'active';
+        }
+        target.dutyStartDate = item.dutyStartDate;
+        target.dutyEndDate = item.dutyEndDate;
+        target.note = item.note;
+        if (item.meta && Object.keys(item.meta).length > 0) {
+          target.meta = Personnel
+            ? Personnel.sanitizeMeta(Object.assign({}, target.meta || {}, item.meta))
+            : Object.assign({}, target.meta || {}, item.meta);
+        }
+        if (target.status === 'inactive') inactiveCount++;
+        else if (target.status === 'deleted') deletedCount++;
+      } else {
+        var newId = (item.rawId && idxById[item.rawId] === undefined)
+          ? item.rawId
+          : (Personnel ? Personnel.nextPersonnelId(nextList, minSeq) : State.generateId('p'));
+        idxById[newId] = nextList.length;
+        var finalStatus = item.hasStatusCol ? item.status : 'active';
+        nextList.push({
+          id: newId,
+          name: item.name,
+          group: item.group,
+          status: finalStatus,
+          dutyStartDate: item.dutyStartDate,
+          dutyEndDate: item.dutyEndDate,
+          note: item.note,
+          meta: Personnel ? Personnel.sanitizeMeta(item.meta || {}) : (item.meta || {})
+        });
+        addedCount++;
+        if (finalStatus === 'inactive') inactiveCount++;
+        else if (finalStatus === 'deleted') deletedCount++;
+      }
+    }
+
+    return {
+      ok: true,
+      personnel: nextList,
+      updatedCount: updatedCount,
+      addedCount: addedCount,
+      mergedCount: mergedCount,
+      inactiveCount: inactiveCount,
+      deletedCount: deletedCount,
+      purgedSampleCount: purgedSampleCount
+    };
+  }
+
   /**
-   * Nhập CSV quân nhân để cập nhật hàng loạt (theo cột id) hoặc thêm mới.
+   * Nhập CSV quân nhân: bỏ qua dòng trống & dòng phân cách '# --- ... ---',
+   * nhận diện tiếng Việt/tiếng Anh cho nhóm & trạng thái, bảo toàn cột mở rộng vào member.meta,
+   * phát hiện trùng tên để hộp thoại xác nhận hỏi người dùng.
    */
   function parsePersonnelCSV(csvText, existingPersonnel) {
-    var rows = parseCSV(csvText);
+    var allRows = parseCSV(csvText);
+    var rows = allRows.filter(function (r) {
+      var first = String(r[0] || '').trim();
+      return first !== '' ? first.charAt(0) !== '#' : r.some(function (cell) {
+        var t = String(cell || '').trim();
+        return t !== '' && t.charAt(0) !== '#';
+      });
+    });
+
     if (rows.length === 0) {
       return { ok: false, error: 'Tệp CSV trống hoặc không có dữ liệu hợp lệ.' };
     }
 
-    var header = rows[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
-    var colIdx = { id: -1, name: -1, group: -1, start: -1, end: -1, note: -1 };
+    var rawHeader = rows[0].map(function (h) { return String(h || '').trim(); });
+    var header = rawHeader.map(function (h) { return h.toLowerCase(); });
+    var colIdx = { id: -1, name: -1, group: -1, status: -1, start: -1, end: -1, note: -1 };
+    var extraColMap = [];
 
     for (var c = 0; c < header.length; c++) {
       var h = header[c];
-      if (h === 'id' || h === 'mã' || h === 'ma') colIdx.id = c;
+      if (h === 'id' || h === 'mã' || h === 'ma' || h === 'mã quân nhân') colIdx.id = c;
       else if (h === 'name' || h === 'họ và tên' || h === 'họ tên' || h === 'tên') colIdx.name = c;
       else if (h === 'group' || h === 'nhóm' || h === 'nhóm khu gia đình') colIdx.group = c;
+      else if (h === 'status' || h === 'trạng thái' || h === 'trang thai') colIdx.status = c;
       else if (h === 'dutystartdate' || h === 'bắt đầu gác' || h === 'ngày bắt đầu gác') colIdx.start = c;
       else if (h === 'dutyenddate' || h === 'kết thúc gác' || h === 'ngày kết thúc gác') colIdx.end = c;
       else if (h === 'note' || h === 'ghi chú') colIdx.note = c;
+      else if (rawHeader[c]) {
+        extraColMap.push({ index: c, key: matchExtraFieldKey(rawHeader[c]), label: rawHeader[c] });
+      }
     }
 
     var startRow = 1;
     if (colIdx.name === -1) {
-      // Fallback: không có dòng header chuẩn -> map theo thứ tự id,name,group,start,end,note hoặc name,group,...
+      extraColMap = [];
       if (rows[0].length >= 2) {
-        colIdx = { id: 0, name: 1, group: 2, start: 3, end: 4, note: 5 };
+        colIdx = { id: 0, name: 1, group: 2, status: -1, start: 3, end: 4, note: 5 };
         startRow = 0;
       } else {
         return { ok: false, error: 'Không tìm thấy cột "name" (hoặc "Họ và tên") trong tệp CSV.' };
       }
     }
 
-    var nextList = State.cloneDeep(existingPersonnel || []);
-    var idxById = {};
-    for (var i = 0; i < nextList.length; i++) {
-      idxById[nextList[i].id] = i;
+    var existingList = existingPersonnel || [];
+    var existingById = {};
+    for (var ei = 0; ei < existingList.length; ei++) {
+      existingById[existingList[ei].id] = existingList[ei];
     }
 
-    var updatedCount = 0;
-    var addedCount = 0;
+    var parsedRows = [];
+    var duplicateWarnings = [];
     var skippedCount = 0;
 
     for (var r = startRow; r < rows.length; r++) {
@@ -461,6 +651,8 @@
         continue;
       }
       var group = normalizeImportedGroup(colIdx.group >= 0 ? cells[colIdx.group] : '');
+      var hasStatusCol = colIdx.status >= 0 && String(cells[colIdx.status] || '').trim() !== '';
+      var status = hasStatusCol ? normalizeImportedStatus(cells[colIdx.status]) : 'active';
       var start = normalizeImportedDate(colIdx.start >= 0 ? cells[colIdx.start] : '');
       var end = normalizeImportedDate(colIdx.end >= 0 ? cells[colIdx.end] : '');
       if (start && end && start > end) {
@@ -470,38 +662,54 @@
       }
       var note = colIdx.note >= 0 ? String(cells[colIdx.note] || '').trim() : '';
 
-      if (rawId && idxById[rawId] !== undefined) {
-        var target = nextList[idxById[rawId]];
-        target.name = rawName;
-        target.group = group;
-        target.dutyStartDate = start;
-        target.dutyEndDate = end;
-        target.note = note;
-        updatedCount++;
-      } else {
-        var newId = rawId && idxById[rawId] === undefined ? rawId : State.generateId('p');
-        idxById[newId] = nextList.length;
-        nextList.push({
-          id: newId,
-          name: rawName,
-          group: group,
-          dutyStartDate: start,
-          dutyEndDate: end,
-          note: note
-        });
-        addedCount++;
+      var meta = {};
+      for (var ec = 0; ec < extraColMap.length; ec++) {
+        var val = String(cells[extraColMap[ec].index] || '').trim();
+        if (val !== '') {
+          meta[extraColMap[ec].key] = val;
+        }
+      }
+
+      var rowObj = {
+        rowIndex: r,
+        rawId: rawId,
+        name: rawName,
+        group: group,
+        status: status,
+        hasStatusCol: hasStatusCol,
+        dutyStartDate: start,
+        dutyEndDate: end,
+        note: note,
+        meta: meta
+      };
+      parsedRows.push(rowObj);
+
+      if ((!rawId || !existingById[rawId]) && Personnel) {
+        var dups = Personnel.findDuplicateNames(existingList, rawName);
+        if (dups.length > 0) {
+          duplicateWarnings.push({
+            rowIndex: r,
+            incoming: rowObj,
+            matches: dups
+          });
+        }
       }
     }
 
-    if (updatedCount === 0 && addedCount === 0) {
+    if (parsedRows.length === 0) {
       return { ok: false, error: 'Không có dòng quân nhân hợp lệ nào được nhập.' };
     }
 
+    var applied = applyPersonnelImportPlan(existingList, parsedRows, {});
     return {
       ok: true,
-      personnel: nextList,
-      updatedCount: updatedCount,
-      addedCount: addedCount,
+      personnel: applied.personnel,
+      parsedRows: parsedRows,
+      duplicateWarnings: duplicateWarnings,
+      updatedCount: applied.updatedCount,
+      addedCount: applied.addedCount,
+      inactiveCount: applied.inactiveCount,
+      deletedCount: applied.deletedCount,
       skippedCount: skippedCount
     };
   }
@@ -578,6 +786,7 @@
     buildFairnessCSV: buildFairnessCSV,
     buildPersonnelCSV: buildPersonnelCSV,
     parsePersonnelCSV: parsePersonnelCSV,
+    applyPersonnelImportPlan: applyPersonnelImportPlan,
     buildAbsencesCSV: buildAbsencesCSV,
     exportCSV: exportCSV,
     exportScheduleCSV: exportScheduleCSV,

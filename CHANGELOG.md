@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0] - 2026-12-06
+
+### Quản lý Quân nhân nâng cao, Batch Edit & CSV tiếng Việt v2
+- **Vòng đời trạng thái & Unique ID bất biến (`js/personnel.js`):** Tách trạng thái `Đang gác (active)`, `Ngừng gác (inactive)` và `Đã xóa (deleted)` độc lập với nhóm gốc (`GĐ Chẵn`, `GĐ Lẻ`, `Tiêu chuẩn`). Quân nhân `Inactive` tự động đẩy xuống nhóm cuối bảng và được loại trừ khi tạo lịch mới nhưng vẫn giữ nguyên nhóm cũ khi kích hoạt lại.
+- **Xóa mềm, Hard Delete an toàn trên App & tự dọn mẫu khi Import lần đầu:** Bấm **Xóa** chuyển sang xóa mềm để bảo toàn lịch sử các tháng cũ; nút **Xóa vĩnh viễn** chỉ xuất hiện trong mục `Hiện đã xóa (N)` kèm kiểm tra số ca lịch sử và lưu `lastPersonnelSeq` chống tái sử dụng ID cũ. Khi nhập CSV lần đầu trên danh sách mẫu mặc định (`p01`–`p13`), hệ thống tự động Hard Delete danh sách mẫu và cấp mã mới từ `QN001`.
+- **Chế độ `Sửa nhanh trên bảng (Batch Edit)` phân biệt Tap vs Swipe trên Mobile:** Chạm (Tap `≤ 8 px`, không cuộn) mở ô sửa trực tiếp (`<select>`/`<input>`) và gom toàn bộ chỉnh sửa vào 1 bước Undo; vuốt (Swipe) kéo bảng ngang/dọc mượt mà không bật nhầm bàn phím ảo.
+- **File CSV quân nhân tiếng Việt, cảnh báo trùng tên & mở rộng `member.meta`:** Xuất cột tiếng Việt có dòng trống + tiêu đề phân tách rõ `NHÓM NGỪNG GÁC` và `ĐÃ XÓA` ở cuối file; hộp thoại xem trước nhập CSV và thêm mới cảnh báo trùng tên (cho chọn khôi phục/gộp người cũ hoặc cấp ID mới); sẵn sàng lưu và đồng bộ các trường mở rộng (`Đơn vị`, `Năm sinh`, `Chức vụ` và cột tự thêm). Nâng `tests/verify.js` lên **25/25 PASS** và cập nhật `CACHE_NAME` lên `lich-gac-dpne03-v1.4.0`.
+
 ## [1.3.0] - 2026-12-06
 
 ### Nhận diện mới & Nâng cấp Tổng thể UI/UX

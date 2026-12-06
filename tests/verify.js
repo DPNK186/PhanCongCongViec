@@ -9,6 +9,7 @@
 var assert = require('assert');
 var Constants = require('../js/constants.js');
 var State = require('../js/state.js');
+var Personnel = require('../js/personnel.js');
 var Scheduler = require('../js/scheduler.js');
 var Advisory = require('../js/advisory.js');
 var Export = require('../js/export.js');
@@ -365,7 +366,7 @@ test('14. Independent per-menu CSV builders include UTF-8 BOM and expected secti
   assert(csvSch.indexOf('LỊCH GÁC THÁNG 11/2026') !== -1);
   assert(csvSlotC.indexOf('Tích lũy') !== -1);
   assert(csvFair.indexOf('BẢNG ĐỊNH MỨC QUY ĐỔI') !== -1);
-  assert(csvPers.indexOf('id;name;group;dutyStartDate;dutyEndDate;note') !== -1);
+  assert(csvPers.indexOf('id;Họ và tên;Nhóm;Trạng thái;Bắt đầu gác;Kết thúc gác;Ghi chú') !== -1);
   assert(csvAbs.indexOf('Việc riêng') !== -1);
 });
 
@@ -448,6 +449,182 @@ test('17. Cross-month boundary enforces minRestHours from last day of previous m
   var novDay1Slot2 = res.entries[State.entryKey(1, 2)];
   assert.notStrictEqual(novDay1Slot1.memberId, 'p10', 'p10 must not work Slot 1 on Nov 1 right after Slot 11 on Oct 31');
   assert.notStrictEqual(novDay1Slot2.memberId, 'p10', 'p10 must not work Slot 2 on Nov 1 (only 3h rest < 4h)');
+});
+
+// 18. Quản lý trạng thái Active / Inactive / Soft-Delete & Unique ID không tái sử dụng
+test('18. Personnel status lifecycle, soft-delete history preservation & non-reused Unique ID', function () {
+  var st = State.createDefaultState(2026, 11);
+  var resOct = Scheduler.generateSchedule({ state: st, year: 2026, month: 10 });
+  State.setMonthSchedule(st, 2026, 10, { entries: resOct.entries, generatedAt: '2026-10-01', warnings: [] });
+
+  Personnel.setMemberStatus(st.personnel, 'p02', 'inactive');
+  Personnel.softDeleteMember(st.personnel, 'p03');
+
+  // Kiểm tra giữ nguyên group gốc và không mất lịch sử tháng 10
+  var p02 = st.personnel.find(function (m) { return m.id === 'p02'; });
+  var p03 = st.personnel.find(function (m) { return m.id === 'p03'; });
+  assert.strictEqual(p02.group, 'family_even');
+  assert.strictEqual(p02.status, 'inactive');
+  assert.strictEqual(p03.status, 'deleted');
+
+  var sanitized = State.sanitizeState(st);
+  var octStats = Scheduler.computeFairnessStats({ state: sanitized, year: 2026, month: 10 });
+  assert(octStats.memberMap['p03'].actualShifts > 0, 'Soft-deleted member p03 must keep October history');
+
+  // Kiểm tra Unique ID mới không trùng với bất kỳ mã nào (kể cả đã xóa)
+  var nextId = Personnel.nextPersonnelId(sanitized.personnel);
+  assert.strictEqual(nextId, 'QN014');
+});
+
+// 19. Sắp xếp phân tầng Active -> Inactive -> Deleted & loại trừ khi lập lịch mới
+test('19. Personnel display sorting and scheduler exclusion for inactive/deleted members', function () {
+  var st = State.createDefaultState(2026, 11);
+  Personnel.setMemberStatus(st.personnel, 'p01', 'inactive');
+  Personnel.softDeleteMember(st.personnel, 'p05');
+
+  var sorted = Personnel.sortPersonnelForDisplay(st.personnel);
+  assert.strictEqual(sorted.active.length, 11);
+  assert.strictEqual(sorted.inactive.length, 1);
+  assert.strictEqual(sorted.deleted.length, 1);
+  assert.strictEqual(sorted.inactive[0].id, 'p01');
+  assert.strictEqual(sorted.deleted[0].id, 'p05');
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+  assert.strictEqual(res.stats.memberMap['p01'].actualShifts, 0);
+  assert.strictEqual(res.stats.memberMap['p05'].actualShifts, 0);
+});
+
+// 20. Phát hiện trùng tên xuyên suốt Active, Inactive và Deleted
+test('20. Duplicate name detection matches active, inactive and deleted records', function () {
+  var st = State.createDefaultState(2026, 11);
+  Personnel.softDeleteMember(st.personnel, 'p01');
+  var matches = Personnel.findDuplicateNames(st.personnel, '  nguyễn   văn an ');
+  assert.strictEqual(matches.length, 1);
+  assert.strictEqual(matches[0].id, 'p01');
+  assert.strictEqual(matches[0].status, 'deleted');
+});
+
+// 21. Xuất/Nhập CSV Tiếng Việt có dòng phân cách Inactive/Deleted và bảo toàn cột mở rộng meta
+test('21. Vietnamese CSV v2 export with section separators and extensible meta round-trip', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.personnel[0].meta = { unit: 'Trung đội 1', birthYear: '1997', position: 'Tiểu đội trưởng', customTag: 'A1' };
+  Personnel.setMemberStatus(st.personnel, 'p02', 'inactive');
+  Personnel.softDeleteMember(st.personnel, 'p03');
+
+  var csv = Export.buildPersonnelCSV(st);
+  assert(csv.indexOf('GĐ Chẵn') !== -1, 'CSV should use Vietnamese group labels');
+  assert(csv.indexOf('Ngừng gác') !== -1, 'CSV should use Vietnamese status labels');
+  assert(csv.indexOf('# --- NHÓM NGỪNG GÁC (INACTIVE) ---') !== -1, 'CSV should separate inactive section');
+  assert(csv.indexOf('# --- ĐÃ XÓA (GIỮ MÃ ID VÀ LỊCH SỬ) ---') !== -1, 'CSV should separate deleted section');
+  assert(csv.indexOf('Trung đội 1') !== -1 && csv.indexOf('A1') !== -1, 'CSV should include meta & custom columns');
+
+  // Nhập lại CSV trên trạng thái rỗng để kiểm chứng round-trip 100%
+  var parsed = Export.parsePersonnelCSV(csv, []);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.personnel.length, 13);
+  var p01 = parsed.personnel.find(function (m) { return m.id === 'p01'; });
+  var p02 = parsed.personnel.find(function (m) { return m.id === 'p02'; });
+  var p03 = parsed.personnel.find(function (m) { return m.id === 'p03'; });
+  assert.strictEqual(p01.meta.unit, 'Trung đội 1');
+  assert.strictEqual(p01.meta.birthYear, '1997');
+  assert.strictEqual(p01.meta.customTag, 'A1');
+  assert.strictEqual(p02.status, 'inactive');
+  assert.strictEqual(p03.status, 'deleted');
+});
+
+// 22. Batch Edit áp dụng hàng loạt an toàn & kiểm tra hợp lệ ngày/tên
+test('22. Batch Edit applies multiple inline updates atomically and validates errors', function () {
+  var st = State.createDefaultState(2026, 11);
+  var okRes = Personnel.applyBatchChanges(st.personnel, {
+    p01: { group: 'standard', status: 'inactive', note: 'Tạm rút trực' },
+    p10: { name: 'Ngô Văn Khánh (B2)', dutyStartDate: '2026-11-05', dutyEndDate: '2026-11-25' }
+  });
+  assert.strictEqual(okRes.ok, true);
+  assert.strictEqual(okRes.updatedCount, 2);
+  var u1 = okRes.personnel.find(function (m) { return m.id === 'p01'; });
+  assert.strictEqual(u1.group, 'standard');
+  assert.strictEqual(u1.status, 'inactive');
+
+  var badRes = Personnel.applyBatchChanges(st.personnel, {
+    p02: { dutyStartDate: '2026-11-20', dutyEndDate: '2026-11-10' }
+  });
+  assert.strictEqual(badRes.ok, false);
+});
+
+// 23. Nhập CSV xử lý trùng tên theo lựa chọn người dùng (gộp hồ sơ cũ vs tạo ID mới)
+test('23. CSV import duplicate name resolution supports merging existing record or creating new ID', function () {
+  var st = State.createDefaultState(2026, 11);
+  Personnel.softDeleteMember(st.personnel, 'p01');
+
+  var incomingCsv = '\uFEFFHọ và tên;Nhóm;Trạng thái;Đơn vị\r\nNguyễn Văn An;Tiêu chuẩn;Đang gác;Trung đội 2\r\n';
+  var parsed = Export.parsePersonnelCSV(incomingCsv, st.personnel);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.duplicateWarnings.length, 1);
+  assert.strictEqual(parsed.duplicateWarnings[0].matches[0].id, 'p01');
+
+  // Chọn gộp / khôi phục p01
+  var rowIdx = parsed.duplicateWarnings[0].rowIndex;
+  var resMap = {};
+  resMap[rowIdx] = { mode: 'merge', targetId: 'p01' };
+  var merged = Export.applyPersonnelImportPlan(st.personnel, parsed.parsedRows, resMap);
+  assert.strictEqual(merged.mergedCount, 1);
+  assert.strictEqual(merged.addedCount, 0);
+  var restored = merged.personnel.find(function (m) { return m.id === 'p01'; });
+  assert.strictEqual(restored.status, 'active');
+  assert.strictEqual(restored.group, 'standard');
+  assert.strictEqual(restored.meta.unit, 'Trung đội 2');
+
+  // Chọn tạo mới (cấp Unique ID mới)
+  var resNew = {};
+  resNew[rowIdx] = { mode: 'create_new' };
+  var created = Export.applyPersonnelImportPlan(st.personnel, parsed.parsedRows, resNew);
+  assert.strictEqual(created.addedCount, 1);
+  assert.strictEqual(created.personnel.length, 14);
+  assert.strictEqual(created.personnel[13].id, 'QN014');
+});
+
+// 24. Hard Delete trên app xóa hẳn hồ sơ, báo/xóa lịch sử & giữ lastPersonnelSeq không cấp trùng ID
+test('24. Hard Delete removes member, clears history & preserves lastPersonnelSeq against ID reuse', function () {
+  var st = State.createDefaultState(2026, 11);
+  var newId = Personnel.nextPersonnelId(st.personnel, st.settings.lastPersonnelSeq);
+  st.personnel.push({ id: newId, name: 'Nguyễn Thử Nghiệm', group: 'standard', status: 'deleted', dutyStartDate: '', dutyEndDate: '', note: '', meta: {} });
+  st.schedules['2026-11'] = {
+    entries: { '1_1': { day: 1, slotId: 1, memberId: newId, locked: false } },
+    generatedAt: '2026-11-01',
+    warnings: []
+  };
+
+  var hist = Personnel.countMemberShiftHistory(st, newId);
+  assert.strictEqual(hist.totalShifts, 1);
+
+  var delRes = Personnel.hardDeleteMember(st, newId);
+  assert.strictEqual(delRes.ok, true);
+  assert.strictEqual(delRes.clearedShifts, 1);
+  assert.strictEqual(st.schedules['2026-11'].entries['1_1'].memberId, null);
+  assert.strictEqual(st.personnel.find(function (m) { return m.id === newId; }), undefined);
+  assert(st.settings.lastPersonnelSeq >= 14, 'lastPersonnelSeq must preserve deleted ID sequence');
+
+  // Người mới tiếp theo không được dùng lại QN014
+  var nextAfterDel = Personnel.nextPersonnelId(st.personnel, st.settings.lastPersonnelSeq);
+  assert.strictEqual(nextAfterDel, 'QN015');
+});
+
+// 25. Import CSV lần đầu tự động Hard Delete danh sách mẫu (p01..p13) và cấp mã sạch QN001+
+test('25. First-time CSV import auto hard-deletes default sample roster and assigns clean QN001+ IDs', function () {
+  var st = State.createDefaultState(2026, 11);
+  assert.strictEqual(Personnel.isDefaultSampleRoster(st.personnel), true);
+
+  var unitCsv = '\uFEFFHọ và tên;Nhóm;Trạng thái;Đơn vị\r\nPhạm Văn Hùng;GĐ Chẵn;Đang gác;Đại đội 1\r\nTrần Quốc Bảo;Tiêu chuẩn;Đang gác;Đại đội 1\r\n';
+  var parsed = Export.parsePersonnelCSV(unitCsv, st.personnel);
+  assert.strictEqual(parsed.ok, true);
+
+  var applied = Export.applyPersonnelImportPlan(st.personnel, parsed.parsedRows, {}, { replaceSampleRoster: true });
+  assert.strictEqual(applied.purgedSampleCount, 13);
+  assert.strictEqual(applied.personnel.length, 2);
+  assert.strictEqual(applied.personnel[0].id, 'QN001');
+  assert.strictEqual(applied.personnel[1].id, 'QN002');
+  assert.strictEqual(applied.personnel[0].meta.unit, 'Đại đội 1');
 });
 
 console.log('\n--- KẾT QUẢ KIỂM THỬ: ' + passed + ' PASS / ' + failed + ' FAIL ---');

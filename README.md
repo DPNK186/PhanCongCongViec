@@ -1,10 +1,12 @@
-# Lịch Gác (v1.3.0 · ĐPNE03)
+# Lịch Gác (v1.4.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.3.0)
+## 1. Tính năng nổi bật (v1.4.0)
+
+- **Quản lý quân nhân trọn vòng đời & Batch Edit cho Mobile (v1.4.0):** Chuyển nhanh `Đang gác ⇄ Ngừng gác (Inactive)` tự đẩy xuống cuối bảng, xóa mềm bảo toàn lịch sử & Hard Delete an toàn trên app (không tái sử dụng Unique ID), chế độ **Sửa nhanh trên bảng** phân biệt Tap và Swipe trên điện thoại, cảnh báo trùng tên khi thêm mới/nhập CSV, tự động xóa danh sách mẫu khi Import CSV lần đầu và hỗ trợ cột mở rộng (`Đơn vị`, `Năm sinh`, `Chức vụ`...).
 
 - **Logo Khiên Trực và giao diện chuẩn tác nghiệp (v1.3.0):** Bộ icon PWA mới sắc nét ở cỡ `16–512 px`, hệ thống icon SVG nội tuyến `js/icons.js` (không dùng emoji), hỗ trợ điều hướng bàn phím WCAG 2.2 AA (`:focus-visible`, khóa focus trong Modal, mở ô ca bằng `Enter`/`Space`), đánh dấu dòng **Hôm nay** kèm nút nhảy nhanh, thẻ hướng dẫn tạo lịch khi tháng trống và chạm ô Heatmap Tab `2. Tổng hợp` để xem ngày trực chi tiết.
 - **PWA và tự động cập nhật:** Cài được như ứng dụng trên Android, có hướng dẫn lưu ra màn hình chính trên iOS Safari, và hiện banner tự tải lại sau 3 giây khi có bản mới.

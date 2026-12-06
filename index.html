@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.3.0 · ĐPNE03</p>
+            <p class="brand-subtitle">v1.4.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -220,6 +220,8 @@
               <div class="toolbar-right">
                 <div id="roster-summary-badges" class="badge-row"></div>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-member" aria-expanded="false" aria-controls="form-add-member">+ Thêm quân nhân</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-batch-edit" aria-pressed="false">Sửa nhanh trên bảng</button>
+                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-toggle-show-deleted" aria-pressed="false">Hiện đã xóa (0)</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-export-personnel-csv">Xuất CSV</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-import-personnel-csv">Nhập CSV</button>
                 <input type="file" id="input-import-personnel-csv" accept=".csv,text/csv" hidden>
@@ -259,6 +261,7 @@
               </div>
             </form>
 
+            <div id="batch-edit-bar" class="batch-edit-bar hidden" role="region" aria-label="Thanh lưu sửa hàng loạt"></div>
             <div id="personnel-table-container" class="table-scroll-wrap"></div>
           </div>
 
@@ -398,6 +401,7 @@
   <script src="js/constants.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/state.js"></script>
+  <script src="js/personnel.js"></script>
   <script src="js/scheduler.js"></script>
   <script src="js/advisory.js"></script>
   <script src="js/export.js"></script>

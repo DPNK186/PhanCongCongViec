@@ -211,6 +211,12 @@
 
   function getMemberDutyStatusOnDate(member, dateStr) {
     if (!member) return { inRoster: false, reason: 'missing_member' };
+    if (member.status === 'deleted') {
+      return { inRoster: false, reason: 'deleted' };
+    }
+    if (member.status === 'inactive') {
+      return { inRoster: false, reason: 'inactive' };
+    }
     var start = member.dutyStartDate || '';
     var end = member.dutyEndDate || '';
     if (start && dateStr < start) {
@@ -335,13 +341,27 @@
         start = end;
         end = tmp;
       }
+      var status = (item.status === 'inactive' || item.status === 'deleted') ? item.status : 'active';
+      var cleanMeta = {};
+      if (item.meta && typeof item.meta === 'object') {
+        var metaKeys = Object.keys(item.meta);
+        for (var mk = 0; mk < metaKeys.length; mk++) {
+          var key = String(metaKeys[mk] || '').trim();
+          var val = item.meta[metaKeys[mk]];
+          if (key && val !== null && val !== undefined && String(val).trim() !== '') {
+            cleanMeta[key] = String(val).trim();
+          }
+        }
+      }
       result.push({
         id: id,
         name: String(item.name || ('Quân nhân ' + (i + 1))).trim() || ('Quân nhân ' + (i + 1)),
         group: group,
+        status: status,
         dutyStartDate: start,
         dutyEndDate: end,
-        note: String(item.note || '').trim()
+        note: String(item.note || '').trim(),
+        meta: cleanMeta
       });
     }
     return result;
@@ -404,12 +424,16 @@
     var maxPerDay = Number(s.maxShiftsPerDay);
     if (isNaN(maxPerDay) || maxPerDay < 1 || maxPerDay > 11) maxPerDay = def.maxShiftsPerDay;
 
+    var lastSeq = parseInt(s.lastPersonnelSeq, 10);
+    if (isNaN(lastSeq) || lastSeq < 0) lastSeq = 0;
+
     return {
       activeSlotIds: slotIds,
       customSlots: normalizeCustomSlots(s.customSlots),
       minRestHours: minRest,
       maxShiftsPerDay: maxPerDay,
-      theme: s.theme === 'dark' ? 'dark' : 'light'
+      theme: s.theme === 'dark' ? 'dark' : 'light',
+      lastPersonnelSeq: lastSeq
     };
   }
 

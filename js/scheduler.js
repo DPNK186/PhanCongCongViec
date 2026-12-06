@@ -106,7 +106,17 @@
 
     var dutyStatus = State.getMemberDutyStatusOnDate(member, dateStr);
     if (!dutyStatus.inRoster) {
-      if (dutyStatus.reason === 'before_start') {
+      if (dutyStatus.reason === 'deleted') {
+        hardViolations.push({
+          code: 'deleted',
+          label: 'Quân nhân đã bị xóa khỏi danh sách gác'
+        });
+      } else if (dutyStatus.reason === 'inactive') {
+        hardViolations.push({
+          code: 'inactive',
+          label: 'Đang ở trạng thái ngừng gác (Inactive)'
+        });
+      } else if (dutyStatus.reason === 'before_start') {
         hardViolations.push({
           code: 'before_start',
           label: 'Chưa đến ngày bắt đầu gác (' + State.formatDateVN(member.dutyStartDate) + ')'
