@@ -34,29 +34,45 @@
             <p class="brand-subtitle">v1.2.0 · ĐPNE03</p>
           </div>
         </div>
-        <button type="button" class="btn btn-icon" id="btn-theme" title="Chuyển giao diện Sáng / Tối">&#9790;</button>
+        <div class="topbar-head-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-jump-today" title="Chuyển nhanh về tháng hiện tại và dòng Hôm nay">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/></svg>
+            <span>Hôm nay</span>
+          </button>
+          <button type="button" class="btn btn-icon" id="btn-theme" title="Chuyển giao diện Sáng / Tối" aria-label="Chuyển giao diện Sáng / Tối">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </div>
       </div>
 
       <div class="topbar-controls">
         <div class="month-nav" role="group" aria-label="Chọn tháng và năm">
-          <button type="button" class="btn btn-icon btn-sm" id="btn-prev-month" title="Tháng trước">&#9664;</button>
+          <button type="button" class="btn btn-icon btn-sm" id="btn-prev-month" title="Tháng trước" aria-label="Tháng trước">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
           <select id="select-month" class="control-select" aria-label="Tháng"></select>
           <select id="select-year" class="control-select" aria-label="Năm"></select>
-          <button type="button" class="btn btn-icon btn-sm" id="btn-next-month" title="Tháng sau">&#9654;</button>
+          <button type="button" class="btn btn-icon btn-sm" id="btn-next-month" title="Tháng sau" aria-label="Tháng sau">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
 
         <div class="btn-group">
           <button type="button" class="btn btn-primary btn-sm" id="btn-generate" title="Tự động sinh lịch tối ưu công bằng cho tháng đang chọn (có cân đối cuối tuần tháng trước)">
-            Tạo lịch
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+            <span>Tạo lịch</span>
           </button>
           <button type="button" class="btn btn-accent btn-sm" id="btn-rebalance" title="Giữ nguyên các ngày đã qua, tự động cân bằng lại từ ngày D+1 đến cuối tháng">
-            Cân đối
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>Cân đối</span>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-undo" title="Hoàn tác (Ctrl+Z)" disabled>
-            <span class="btn-icon-char" aria-hidden="true">&#8630;</span><span class="btn-text-desktop"> Hoàn tác</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-undo" title="Hoàn tác (Ctrl+Z)" aria-label="Hoàn tác" disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            <span class="btn-text-desktop">Hoàn tác</span>
           </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-redo" title="Làm lại (Ctrl+Y)" disabled>
-            <span class="btn-icon-char" aria-hidden="true">&#8631;</span><span class="btn-text-desktop"> Làm lại</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-redo" title="Làm lại (Ctrl+Y)" aria-label="Làm lại" disabled>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            <span class="btn-text-desktop">Làm lại</span>
           </button>
         </div>
       </div>
@@ -68,19 +84,19 @@
     <!-- ADAPTIVE NAVIGATION BAR (Sticky Top on Desktop/Landscape · Fixed Bottom on Mobile/Portrait) -->
     <nav id="tab-buttons" class="tabs-bar" role="tablist" aria-label="Điều hướng chính">
       <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true">
-        <span class="tab-icon" aria-hidden="true">&#128197;</span>
+        <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
         <span class="tab-label">1. Lịch gác</span>
       </button>
       <button type="button" class="tab-btn" data-tab="fairness" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">&#128202;</span>
+        <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
         <span class="tab-label">2. Tổng hợp</span>
       </button>
       <button type="button" class="tab-btn" data-tab="personnel" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">&#9881;</span>
+        <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
         <span class="tab-label">3. Quản lý</span>
       </button>
       <button type="button" class="tab-btn" data-tab="about" role="tab" aria-selected="false">
-        <span class="tab-icon" aria-hidden="true">&#8505;</span>
+        <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
         <span class="tab-label">4. Thông tin</span>
       </button>
     </nav>
@@ -106,19 +122,22 @@
             </label>
           </div>
           <div class="toolbar-right">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-swap-mode">
-              Đổi ca (2 click)
+            <button type="button" class="btn btn-outline btn-sm" id="btn-swap-mode" aria-pressed="false">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+              <span>Đổi ca (2 click)</span>
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-export-schedule-csv" title="Xuất riêng bảng lịch gác tháng ra CSV">
-              Xuất CSV lịch gác
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Xuất CSV lịch gác</span>
             </button>
             <button type="button" class="btn btn-danger-outline btn-sm" id="btn-clear-schedule">
-              Xóa chưa khóa
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <span>Xóa chưa khóa</span>
             </button>
           </div>
         </div>
 
-        <div id="swap-banner" class="swap-banner hidden" role="status">
+        <div id="swap-banner" class="swap-banner hidden" role="status" aria-live="polite">
           <div id="swap-banner-text">Chế độ đổi ca: Chọn ca thứ nhất trên bảng lịch.</div>
           <button type="button" class="btn btn-sm btn-secondary" id="btn-cancel-swap">Hủy đổi ca</button>
         </div>
@@ -129,11 +148,12 @@
           <span class="legend-item"><i class="dot dot-night"></i> Đêm</span>
           <span class="legend-item"><span class="badge badge-even">GĐ Chẵn</span></span>
           <span class="legend-item"><span class="badge badge-odd">GĐ Lẻ</span></span>
-          <span class="legend-item"><span class="tag-lock">&#128274;</span> Khóa</span>
-          <span class="legend-item"><span class="tag-warn">&#9888;</span> Ghi đè</span>
-          <span class="legend-tip">Bấm ô bất kỳ để báo bận đột xuất &amp; nhận gợi ý thay người.</span>
+          <span class="legend-item"><span class="tag-lock"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon ui-icon-sm" aria-hidden="true" focusable="false"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span> Khóa</span>
+          <span class="legend-item"><span class="tag-warn"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon ui-icon-sm" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> Ghi đè</span>
+          <span class="legend-tip">Bấm ô bất kỳ để báo bận đột xuất hoặc chọn người thay ca.</span>
         </div>
 
+        <div id="schedule-empty-banner" class="hidden"></div>
         <div id="schedule-matrix-container" class="table-scroll-wrap"></div>
       </section>
 
@@ -147,13 +167,13 @@
             </div>
             <div class="toolbar-right">
               <div class="segmented" role="group" aria-label="Phạm vi thống kê">
-                <button type="button" class="seg-btn active" data-slot-scope="month">Tháng hiện tại</button>
-                <button type="button" class="seg-btn" data-slot-scope="cumulative">Tích lũy các tháng</button>
+                <button type="button" class="seg-btn active" data-slot-scope="month" aria-pressed="true">Tháng hiện tại</button>
+                <button type="button" class="seg-btn" data-slot-scope="cumulative" aria-pressed="false">Tích lũy các tháng</button>
               </div>
               <div class="segmented" role="group" aria-label="Đơn vị hiển thị">
-                <button type="button" class="seg-btn active" data-slot-metric="both">Ca &amp; Giờ</button>
-                <button type="button" class="seg-btn" data-slot-metric="count">Chỉ ca</button>
-                <button type="button" class="seg-btn" data-slot-metric="hours">Chỉ giờ</button>
+                <button type="button" class="seg-btn active" data-slot-metric="both" aria-pressed="true">Ca &amp; Giờ</button>
+                <button type="button" class="seg-btn" data-slot-metric="count" aria-pressed="false">Chỉ ca</button>
+                <button type="button" class="seg-btn" data-slot-metric="hours" aria-pressed="false">Chỉ giờ</button>
               </div>
               <button type="button" class="btn btn-sm btn-secondary" id="btn-export-slots-csv">Xuất CSV khung giờ</button>
             </div>
@@ -199,7 +219,7 @@
               </div>
               <div class="toolbar-right">
                 <div id="roster-summary-badges" class="badge-row"></div>
-                <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-member">+ Thêm quân nhân</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-member" aria-expanded="false" aria-controls="form-add-member">+ Thêm quân nhân</button>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-export-personnel-csv">Xuất CSV</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-import-personnel-csv">Nhập CSV</button>
                 <input type="file" id="input-import-personnel-csv" accept=".csv,text/csv" hidden>
@@ -210,7 +230,8 @@
             <form id="form-add-member" class="inline-form hidden">
               <div class="form-field">
                 <label for="new-member-name">Họ và tên *</label>
-                <input type="text" id="new-member-name" placeholder="VD: Nguyễn Văn Minh" required>
+                <input type="text" id="new-member-name" placeholder="VD: Nguyễn Văn Minh" required aria-describedby="err-new-member-name">
+                <span id="err-new-member-name" class="field-error" role="alert"></span>
               </div>
               <div class="form-field">
                 <label for="new-member-group">Nhóm khu gia đình</label>
@@ -226,7 +247,8 @@
               </div>
               <div class="form-field">
                 <label for="new-member-end">Kết thúc gác (tùy chọn)</label>
-                <input type="date" id="new-member-end">
+                <input type="date" id="new-member-end" aria-describedby="err-new-member-end">
+                <span id="err-new-member-end" class="field-error" role="alert"></span>
               </div>
               <div class="form-field">
                 <label for="new-member-note">Ghi chú</label>
@@ -247,14 +269,14 @@
                 <span class="card-title">Quản Lý Nghỉ Phép &amp; Công Tác</span>
                 <span id="absences-summary-badge" class="badge badge-std">0 đợt</span>
               </div>
-              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              <span class="collapsible-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><polyline points="6 9 12 15 18 9"/></svg></span>
             </summary>
 
             <div class="collapsible-body">
               <div class="panel-toolbar">
                 <p class="card-desc" style="margin:0">Không xếp ca ngày nghỉ và tự trừ khi tính định mức.</p>
                 <div class="toolbar-right">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-absence">+ Thêm lịch nghỉ</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-absence" aria-expanded="false" aria-controls="form-add-absence">+ Thêm lịch nghỉ</button>
                   <button type="button" class="btn btn-sm btn-secondary" id="btn-export-absences-csv">Xuất CSV nghỉ phép</button>
                 </div>
               </div>
@@ -280,7 +302,8 @@
                   </div>
                   <div class="form-field">
                     <label for="abs-end-date">Đến ngày</label>
-                    <input type="date" id="abs-end-date" required>
+                    <input type="date" id="abs-end-date" required aria-describedby="err-abs-end-date">
+                    <span id="err-abs-end-date" class="field-error" role="alert"></span>
                   </div>
                 </div>
                 <div class="form-row-2">
@@ -311,7 +334,7 @@
                 <span class="card-title">Cấu Hình Ca Trực &amp; Thời Gian Nghỉ</span>
                 <span id="settings-summary-badge" class="badge badge-even">11 ca · 24.0h · Nghỉ ≥ 4h</span>
               </div>
-              <span class="collapsible-chevron" aria-hidden="true">&#9662;</span>
+              <span class="collapsible-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><polyline points="6 9 12 15 18 9"/></svg></span>
             </summary>
 
             <div class="collapsible-body">
@@ -356,11 +379,13 @@
   </div>
 
   <!-- MODAL BACKDROP -->
-  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div id="modal-dialog" class="modal-dialog">
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-dialog" class="modal-dialog" tabindex="-1">
       <div class="modal-header">
         <h3 id="modal-title" class="modal-title">Chi tiết</h3>
-        <button type="button" class="btn btn-icon" id="btn-close-modal" aria-label="Đóng">&times;</button>
+        <button type="button" class="btn btn-icon" id="btn-close-modal" aria-label="Đóng hộp thoại">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div id="modal-body" class="modal-body"></div>
     </div>
@@ -371,6 +396,7 @@
 
   <!-- SCRIPTS IN DEPENDENCY ORDER (100% file://, GitHub Pages & PWA compatible) -->
   <script src="js/constants.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/state.js"></script>
   <script src="js/scheduler.js"></script>
   <script src="js/advisory.js"></script>

@@ -6,12 +6,13 @@
  */
 'use strict';
 
-var CACHE_NAME = 'lich-gac-dpne03-v1.2.0-logo';
+var CACHE_NAME = 'lich-gac-dpne03-v1.2.0-uiux';
 var PRECACHE_URLS = [
   './',
   './index.html',
   './css/styles.css',
   './js/constants.js',
+  './js/icons.js',
   './js/state.js',
   './js/scheduler.js',
   './js/advisory.js',
