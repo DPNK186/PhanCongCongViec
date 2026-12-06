@@ -9,6 +9,7 @@
 - **Khối Expandable tại Tab `3. Quản lý`:** Form thêm quân nhân và thêm lịch nghỉ chỉ bung ra khi bấm `+ Thêm`; hai khối *Quản lý Nghỉ phép & Công tác* và *Cấu hình Ca trực & Thời gian nghỉ* mặc định thu gọn dạng thẻ mở rộng.
 - **Cân bằng Cuối tuần (T7/CN) Liên tháng & Ranh giới chuyển tháng:** Tự động kiểm tra dữ liệu tháng liền trước (nếu có) để bù trừ số ca cuối tuần cho người trực nhiều/ít ở tháng trước, kiểm tra đủ giờ nghỉ qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới, hiển thị cột Cuối tuần (T7/CN) tại Tab `2. Tổng hợp`, nâng `tests/verify.js` lên 17/17 PASS và tăng `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0`.
 - **Sửa tách cột CSV trên Excel Việt Nam:** Chuyển dấu phân cách xuất CSV sang `;` (chuẩn Regional Settings Việt Nam) kết hợp UTF-8 BOM, đồng thời nâng cấp bộ nhập CSV tự động nhận diện `;`, `,` và `Tab`.
+- **Thiết kế mới Bộ Logo & Icon PWA (`Khiên Trực`):** Thay thế bộ biểu tượng `assets/` (`icon.svg`, `favicon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`) bằng biểu tượng khiên khắc rãnh âm chữ `L`/kim đồng hồ không dùng `<text>`, sắc nét từ `16 px` đến `512 px`, đồng bộ bảng màu `#0f172a`/`#1e3a8a`/`#2dd4bf` và cập nhật `CACHE_NAME` Service Worker lên `lich-gac-dpne03-v1.2.0-logo`.
 
 ## [1.1.0] - 2026-11-28
 

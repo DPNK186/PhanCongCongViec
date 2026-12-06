@@ -1,27 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title-fav">
+  <title id="title-fav">Lịch Gác — ĐPNE03</title>
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="favBg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512">
       <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="50%" stop-color="#1d4ed8"/>
-      <stop offset="100%" stop-color="#0f766e"/>
-    </linearGradient>
-    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="108" fill="url(#bgGrad)"/>
-  <rect x="26" y="26" width="460" height="460" rx="88" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="5"/>
-  <!-- Top shield & clock emblem -->
-  <g transform="translate(256, 128)" fill="none" stroke="#e0f2fe" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="0" cy="0" r="42" fill="rgba(255,255,255,0.10)"/>
-    <polyline points="0,-22 0,0 16,10"/>
+  <rect width="512" height="512" rx="108" fill="url(#favBg)"/>
+  <!-- Khiên Trực scaled to 75% (384px) for maximum legibility at 16px-32px favicon sizes -->
+  <g id="symbol" transform="translate(64, 66) scale(1.5)">
+    <path fill="#ffffff" d="M 54 20 H 114 V 132 H 220 C 220 180 182 215 134 234 Q 128 236.5 122 234 C 74 215 36 180 36 132 V 38 A 18 18 0 0 1 54 20 Z"/>
+    <path fill="#2dd4bf" d="M 142 20 H 202 A 18 18 0 0 1 220 38 V 104 H 142 Z"/>
   </g>
-  <!-- Main text -->
-  <text x="256" y="276" text-anchor="middle" fill="#ffffff" font-family="Segoe UI, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="-1">Lịch Gác</text>
-  <!-- Divider -->
-  <rect x="156" y="308" width="200" height="6" rx="3" fill="url(#accentGrad)"/>
-  <!-- Subtitle pill -->
-  <rect x="156" y="344" width="200" height="58" rx="29" fill="rgba(15,23,42,0.48)" stroke="rgba(255,255,255,0.35)" stroke-width="3"/>
-  <text x="256" y="385" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="3">ĐPNE03</text>
 </svg>
