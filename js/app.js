@@ -1371,6 +1371,7 @@
         var s3 = parseInt(btn.getAttribute('data-slot-id'), 10);
         var mId = btn.getAttribute('data-member-id');
         var forced = btn.getAttribute('data-forced') === '1';
+        var softWarn = btn.getAttribute('data-soft-warn') || '';
 
         if (!forced) {
           var chk = Advisory.validateManualAssignment({
@@ -1400,7 +1401,10 @@
             note: forced ? 'Ghi đè quản trị' : ''
           };
           State.setMonthSchedule(st, st.currentYear, st.currentMonth, sch);
-        }, forced ? 'Đã phân công theo chế độ Ghi đè quản trị.' : 'Đã phân công ứng viên và khóa ca trực.', forced ? 'warn' : 'success');
+        }, forced
+          ? 'Đã phân công theo chế độ Ghi đè quản trị.'
+          : (softWarn ? ('Đã phân công (Lưu ý: ' + softWarn + ').') : 'Đã phân công ứng viên và khóa ca trực.'),
+        (forced || softWarn) ? 'warn' : 'success');
         UI.closeModal();
         return;
       }

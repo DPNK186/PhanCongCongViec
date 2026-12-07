@@ -14,7 +14,7 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.6.0';
+  var APP_VERSION = '1.6.1';
   var APP_AUTHOR = 'ĐPNE03';
   var APP_RELEASE_DATE = '2026-12-07';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';

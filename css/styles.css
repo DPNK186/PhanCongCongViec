@@ -1793,6 +1793,40 @@ select[aria-invalid="true"] {
   white-space: nowrap;
 }
 
+.btn-candidate-name {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: -2px 0;
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.btn-candidate-name:hover,
+.btn-candidate-name:focus-visible {
+  color: var(--primary);
+  background: var(--primary-soft);
+  text-decoration: underline;
+}
+
+.candidate-detail-row.is-soft-warn td {
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.ineligible-reason-warn {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--warning);
+  display: inline;
+  margin-right: 6px;
+}
+
 .candidate-rank-num {
   display: inline-block;
   min-width: 22px;
@@ -1816,7 +1850,7 @@ select[aria-invalid="true"] {
 }
 
 .candidate-reason-cell {
-  min-width: 120px;
+  white-space: nowrap;
 }
 
 .candidate-action-cell {
@@ -1841,6 +1875,24 @@ select[aria-invalid="true"] {
 
 .btn-reason-toggle:hover {
   border-color: var(--primary);
+}
+
+.btn-reason-toggle.is-danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.btn-reason-toggle.is-danger:hover {
+  border-color: var(--danger);
+}
+
+.btn-reason-toggle.is-warn {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.btn-reason-toggle.is-warn:hover {
+  border-color: var(--warning);
 }
 
 .btn-reason-toggle .reason-chevron {

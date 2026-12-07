@@ -970,6 +970,47 @@ test('36. Personnel CSV export/import round-trips rank and custom allowedSlotIds
   assert.deepStrictEqual(parsed.personnel[1].allowedSlotIds, [5, 6, 7, 8, 9, 10, 11]);
 });
 
+// 37. Nhắc và đẩy xuống section dưới khi trùng ca ngày hôm trước (kể cả qua ranh giới chuyển tháng)
+test('37. Advisory demotes candidate who guarded the same slot on previous day (including cross-month)', function () {
+  var st = State.createDefaultState(2026, 12);
+  var decEntries = {};
+  decEntries[State.entryKey(5, 2)] = { day: 5, slotId: 2, memberId: 'p10', locked: true };
+
+  var recDay6 = Advisory.getCandidateRecommendations({
+    state: st,
+    year: 2026,
+    month: 12,
+    entries: decEntries,
+    day: 6,
+    slotId: 2
+  });
+  var p10Elig = recDay6.eligible.filter(function (c) { return c.member.id === 'p10'; });
+  var p10Inel = recDay6.ineligible.filter(function (c) { return c.member.id === 'p10'; });
+  assert.strictEqual(p10Elig.length, 0, 'p10 guarded slot 2 on day 5 so should be demoted on day 6 slot 2');
+  assert.strictEqual(p10Inel.length, 1);
+  assert.strictEqual(p10Inel[0].isSoftDemoted, true);
+  assert(p10Inel[0].shortReason.indexOf('Ca 2') !== -1);
+
+  // Ranh giới chuyển tháng: p11 trực Ca 2 ngày 30/11 -> ngày 01/12 Ca 2 bị đẩy xuống dưới
+  var novEntries = {};
+  novEntries[State.entryKey(30, 2)] = { day: 30, slotId: 2, memberId: 'p11', locked: true };
+  State.setMonthSchedule(st, 2026, 11, { entries: novEntries, generatedAt: '2026-11-30', warnings: [] });
+
+  var recDay1 = Advisory.getCandidateRecommendations({
+    state: st,
+    year: 2026,
+    month: 12,
+    entries: {},
+    day: 1,
+    slotId: 2
+  });
+  var p11Elig = recDay1.eligible.filter(function (c) { return c.member.id === 'p11'; });
+  var p11Inel = recDay1.ineligible.filter(function (c) { return c.member.id === 'p11'; });
+  assert.strictEqual(p11Elig.length, 0, 'p11 guarded slot 2 on Nov 30 so should be demoted on Dec 1 slot 2');
+  assert.strictEqual(p11Inel.length, 1);
+  assert.strictEqual(p11Inel[0].isSoftDemoted, true);
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {

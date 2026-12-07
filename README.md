@@ -1,13 +1,14 @@
-# Lịch Gác (v1.6.0 · ĐPNE03)
+# Lịch Gác (v1.6.1 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.6.0)
+## 1. Tính năng nổi bật (v1.6.1)
 
-- **Chọn người nhanh dạng bảng 1 hàng/người & Nhóm đối tượng SQ/QNCN/CS (v1.6.0):**
-  - Tại Menu `1. Lịch gác`, hộp thoại chọn người hiển thị dạng bảng gọn **1 hàng/quân nhân** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút mở `Lý do` tại chỗ, nút `Phân công`); danh sách **Không đủ điều kiện** luôn hiển thị sẵn ở 1 section riêng bên dưới.
+- **Chọn người nhanh 1 chạm & Nhắc trùng ca ngày liền kề (v1.6.0–v1.6.1):**
+  - Tại Menu `1. Lịch gác`, hộp thoại chọn người hiển thị dạng bảng gọn **1 hàng/quân nhân** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút pill mở `Lý do` gọn 2–3 từ, nút `Phân công`); **bấm trực tiếp vào tên** ứng viên hợp lệ là phân công ngay; danh sách **Không đề xuất / Không đủ điều kiện** luôn hiển thị sẵn ở 1 section riêng bên dưới.
+  - **Nhắc trùng ca ngày liền kề:** Nếu quân nhân vừa trực đúng ca đó ngày hôm trước/hôm sau (kể cả qua ranh giới chuyển tháng), thuật toán tránh xếp trùng và hộp thoại tự đẩy xuống section dưới kèm nhắc màu cam.
   - Bổ sung nhóm đối tượng song song với Khu GĐ: **Sĩ quan (SQ)** chỉ gác **Ca 7–Ca 11**, **QNCN** và **Chiến sĩ (CS)** gác đủ 11 ca.
   - **Luật Khu GĐ mới (Ca 5–Ca 11, từ 15:30 đến hết 06:00 sáng hôm sau):** Người thuộc GĐ lẻ nghỉ Ca 5–Ca 11 ngày lẻ (SQ GĐ lẻ nghỉ trọn phiên ngày lẻ đến 06:00 sáng ngày chẵn); GĐ chẵn tương tự vào ngày chẵn.
   - **Chọn ca đảm nhiệm theo từng quân nhân & Định mức theo ca khả dụng:** Mục mở rộng tick chọn ca đảm nhiệm (có nút chọn nhanh cho người bận sáng/chiều) tại Menu `3. Quản lý`, đồng bộ Xuất/Nhập CSV và tự chia định mức công bằng theo từng ca khả dụng.

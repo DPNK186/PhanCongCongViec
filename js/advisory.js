@@ -21,12 +21,27 @@
 })(typeof self !== 'undefined' ? self : this, function (Constants, State, Scheduler) {
   'use strict';
 
-  function getMemberShiftsExcluding(state, entries, memberId, excludeKeys) {
+  function getMemberShiftsExcluding(state, entries, memberId, excludeKeys, year, month) {
     var excluded = {};
     if (Array.isArray(excludeKeys)) {
       for (var i = 0; i < excludeKeys.length; i++) excluded[excludeKeys[i]] = true;
     }
     var list = [];
+    if (year && month && state && state.schedules) {
+      var prevInfo = Scheduler.getPrevMonth ? Scheduler.getPrevMonth(year, month) : (month <= 1 ? { year: year - 1, month: 12 } : { year: year, month: month - 1 });
+      var prevSch = state.schedules[State.getMonthKey(prevInfo.year, prevInfo.month)];
+      if (prevSch && prevSch.entries) {
+        var prevLastDay = State.getDaysInMonth(prevInfo.year, prevInfo.month);
+        var prevKeys = Object.keys(prevSch.entries);
+        for (var pk = 0; pk < prevKeys.length; pk++) {
+          var pEnt = prevSch.entries[prevKeys[pk]];
+          if (pEnt && pEnt.memberId === memberId && pEnt.day === prevLastDay) {
+            var pSlot = Scheduler.getSlotById(pEnt.slotId, state);
+            if (pSlot) list.push({ day: 0, slot: pSlot });
+          }
+        }
+      }
+    }
     var keys = Object.keys(entries || {});
     for (var k = 0; k < keys.length; k++) {
       var key = keys[k];
@@ -62,7 +77,7 @@
       : 4;
 
     var targetKey = State.entryKey(day, slotId);
-    var memberSlots = getMemberShiftsExcluding(state, entries, memberId, [targetKey]);
+    var memberSlots = getMemberShiftsExcluding(state, entries, memberId, [targetKey], year, month);
 
     var check = Scheduler.checkHardConstraints({
       member: member,
@@ -124,8 +139,8 @@
       ? state.settings.minRestHours
       : 4;
 
-    var shiftsA = getMemberShiftsExcluding(state, entries, memberA.id, [keyA, keyB]);
-    var shiftsB = getMemberShiftsExcluding(state, entries, memberB.id, [keyA, keyB]);
+    var shiftsA = getMemberShiftsExcluding(state, entries, memberA.id, [keyA, keyB], year, month);
+    var shiftsB = getMemberShiftsExcluding(state, entries, memberB.id, [keyA, keyB], year, month);
 
     var checkAonB = Scheduler.checkHardConstraints({
       member: memberA,
@@ -204,6 +219,26 @@
     };
   }
 
+  function getShortViolationLabel(v, slot, minRestHours) {
+    if (!v) return 'Không hợp lệ';
+    switch (v.code) {
+      case 'family_even': return 'Miễn GĐ chẵn';
+      case 'family_odd': return 'Miễn GĐ lẻ';
+      case 'rank_slot_restricted': return 'SQ chỉ Ca 7–11';
+      case 'slot_not_allowed': return 'Không gác Ca ' + (slot ? slot.id : '');
+      case 'overlap': return 'Trùng giờ';
+      case 'min_rest_gap': return 'Nghỉ < ' + minRestHours + 'h';
+      case 'leave': return 'Nghỉ phép';
+      case 'duty': return 'Công tác';
+      case 'inactive': return 'Ngừng gác';
+      case 'deleted': return 'Đã xóa';
+      case 'before_start': return 'Chưa đến lịch';
+      case 'after_end': return 'Hết hạn gác';
+      case 'current_holder': return 'Đang giữ ca';
+      default: return v.label || 'Không đủ ĐK';
+    }
+  }
+
   function getCandidateRecommendations(params) {
     var state = params.state;
     var year = params.year;
@@ -232,7 +267,7 @@
     for (var i = 0; i < state.personnel.length; i++) {
       var member = state.personnel[i];
       var mStat = stats.memberMap[member.id];
-      var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey]);
+      var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey], year, month);
       var check = Scheduler.checkHardConstraints({
         member: member,
         day: day,
@@ -260,7 +295,7 @@
       }
 
       if (check.hardViolations.length > 0) {
-        var shortViol = check.hardViolations[0].label
+        var shortViol = getShortViolationLabel(check.hardViolations[0], slot, minRestHours)
           + (check.hardViolations.length > 1 ? ' (+' + (check.hardViolations.length - 1) + ')' : '');
         ineligible.push({
           member: member,
@@ -271,6 +306,28 @@
           minGapMinutes: check.minGapMinutes,
           shortReason: shortViol,
           rationale: 'Không đủ điều kiện: ' + check.hardViolations.map(function (v) { return v.label; }).join('; ') + '.'
+        });
+        continue;
+      }
+
+      var sameSlotWarn = null;
+      for (var swCheck = 0; swCheck < check.softWarnings.length; swCheck++) {
+        if (check.softWarnings[swCheck].code === 'consecutive_same_slot') {
+          sameSlotWarn = check.softWarnings[swCheck];
+          break;
+        }
+      }
+      if (sameSlotWarn) {
+        ineligible.push({
+          member: member,
+          stats: mStat,
+          score: -100,
+          isSoftDemoted: true,
+          hardViolations: [],
+          softWarnings: check.softWarnings,
+          minGapMinutes: check.minGapMinutes,
+          shortReason: 'Trùng Ca ' + slot.id,
+          rationale: 'Không đề xuất: ' + sameSlotWarn.label + '. Đã chuyển xuống danh sách bên dưới để tránh trùng khung giờ liên tiếp (vẫn có thể chọn nếu cần).'
         });
         continue;
       }
@@ -338,8 +395,7 @@
 
       var shortReason = (shiftDeficit > 0.25
         ? 'Thiếu ' + shiftDeficit.toFixed(1) + ' ca'
-        : (shiftDeficit >= -0.25 ? 'Đạt ĐM (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ')' : 'Dư ' + Math.abs(shiftDeficit).toFixed(1) + ' ca'))
-        + (check.minGapMinutes === Infinity ? ' · Nghỉ trống' : ' · Nghỉ ' + restHours.toFixed(1) + 'h')
+        : (shiftDeficit >= -0.25 ? 'Đạt ĐM' : 'Dư ' + Math.abs(shiftDeficit).toFixed(1) + ' ca'))
         + (check.softWarnings.length > 0 ? ' · ' + check.softWarnings.length + ' lưu ý' : '');
 
       eligible.push({
@@ -359,6 +415,10 @@
     eligible.sort(function (a, b) {
       if (b.score !== a.score) return b.score - a.score;
       return b.minGapMinutes - a.minGapMinutes;
+    });
+
+    ineligible.sort(function (a, b) {
+      return b.score - a.score;
     });
 
     return {

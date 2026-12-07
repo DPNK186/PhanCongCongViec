@@ -1422,7 +1422,9 @@
         var cRank = getRankInfo(c.member.rank);
         var reasonId = 'cand-reason-elig-' + i;
         html += '<tr class="candidate-row' + (i === 0 ? ' top-pick' : '') + '">'
-          + '<td class="candidate-name-cell"><span class="candidate-rank-num">#' + (i + 1) + '</span><strong>' + escapeHtml(c.member.name) + '</strong>'
+          + '<td class="candidate-name-cell"><span class="candidate-rank-num">#' + (i + 1) + '</span>'
+          + '<button type="button" class="btn-candidate-name" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(c.member.id) + '" data-forced="0" title="Bấm vào tên để phân công ngay">'
+          + escapeHtml(c.member.name) + '</button>'
           + (i === 0 ? ' <span class="badge badge-ok">Top 1</span>' : '') + '</td>'
           + '<td class="candidate-group-cell"><span class="badge ' + cRank.badgeClass + '">' + escapeHtml(cRank.shortLabel) + '</span>'
           + '<span class="badge ' + cGrp.badgeClass + '">' + cGrp.shortLabel + '</span></td>'
@@ -1444,11 +1446,11 @@
 
     if (rec.ineligible.length > 0) {
       html += '<div class="modal-section">'
-        + '<h4>Không đủ điều kiện (' + rec.ineligible.length + ' người)</h4>'
+        + '<h4>Không đề xuất / Không đủ điều kiện (' + rec.ineligible.length + ' người)</h4>'
         + '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
         + '<th>Tên</th>'
         + '<th>Nhóm</th>'
-        + '<th>Lý do không đủ ĐK</th>'
+        + '<th>Lý do</th>'
         + '<th style="text-align:right">Thao tác</th>'
         + '</tr></thead><tbody>';
       for (var k = 0; k < rec.ineligible.length; k++) {
@@ -1456,27 +1458,27 @@
         var inelGrp = Constants.GROUPS[inel.member.group] || Constants.GROUPS.standard;
         var inelRank = getRankInfo(inel.member.rank);
         var canForce = !(holder && inel.member.id === holder.id);
+        var isSoftDemoted = Boolean(inel.isSoftDemoted);
         var inelReasonId = 'cand-reason-inel-' + k;
-        var hasMultiDetail = (inel.hardViolations && inel.hardViolations.length > 1) || (inel.rationale && inel.rationale.length > 70);
-        html += '<tr class="candidate-row candidate-row-ineligible">'
+        var toggleCls = isSoftDemoted ? ' is-warn' : ' is-danger';
+        html += '<tr class="candidate-row candidate-row-ineligible' + (isSoftDemoted ? ' is-soft-demoted' : '') + '">'
           + '<td class="candidate-name-cell"><strong>' + escapeHtml(inel.member.name) + '</strong></td>'
           + '<td class="candidate-group-cell"><span class="badge ' + inelRank.badgeClass + '">' + escapeHtml(inelRank.shortLabel) + '</span>'
           + '<span class="badge ' + inelGrp.badgeClass + '">' + inelGrp.shortLabel + '</span></td>'
           + '<td class="candidate-reason-cell">'
-          + '  <span class="ineligible-reason-inline">' + escapeHtml(inel.shortReason || inel.rationale) + '</span>'
-          + (hasMultiDetail
-            ? '<button type="button" class="btn-reason-toggle" data-action="toggle-candidate-reason" data-target-id="' + inelReasonId + '" aria-expanded="false" aria-controls="' + inelReasonId + '"><span>Chi tiết</span><span class="reason-chevron" aria-hidden="true">▾</span></button>'
-            : '')
+          + '  <button type="button" class="btn-reason-toggle' + toggleCls + '" data-action="toggle-candidate-reason" data-target-id="' + inelReasonId + '" aria-expanded="false" aria-controls="' + inelReasonId + '">'
+          + '    <span>' + escapeHtml(inel.shortReason || 'Chi tiết') + '</span><span class="reason-chevron" aria-hidden="true">▾</span>'
+          + '  </button>'
           + '</td>'
           + '<td class="candidate-action-cell">'
           + (canForce
-            ? '<button type="button" class="btn btn-sm btn-danger-outline" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(inel.member.id) + '" data-forced="1">Ghi đè</button>'
+            ? (isSoftDemoted
+              ? '<button type="button" class="btn btn-sm btn-secondary" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(inel.member.id) + '" data-forced="0" data-soft-warn="' + escapeHtml(inel.shortReason || '') + '">Vẫn chọn</button>'
+              : '<button type="button" class="btn btn-sm btn-danger-outline" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(inel.member.id) + '" data-forced="1">Ghi đè</button>')
             : '<span class="badge badge-std">Đang giữ ca</span>')
           + '</td>'
           + '</tr>'
-          + (hasMultiDetail
-            ? '<tr id="' + inelReasonId + '" class="candidate-detail-row is-ineligible hidden"><td colspan="4">' + escapeHtml(inel.rationale) + '</td></tr>'
-            : '');
+          + '<tr id="' + inelReasonId + '" class="candidate-detail-row ' + (isSoftDemoted ? 'is-soft-warn' : 'is-ineligible') + ' hidden"><td colspan="4">' + escapeHtml(inel.rationale) + '</td></tr>';
       }
       html += '</tbody></table></div></div>';
     }

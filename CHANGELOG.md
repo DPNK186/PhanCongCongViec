@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1] - 2026-12-07
+
+### Tối ưu thao tác phân công nhanh & Nhắc trùng ca ngày liền kề
+- **Bấm trực tiếp vào tên để phân công ngay (`js/ui.js`, `css/styles.css`):** Trong hộp thoại chọn người ở Menu `1. Lịch gác`, tên từng ứng viên đủ điều kiện chuyển thành nút bấm 1 chạm giúp chọn nhanh không cần kéo sang cột cuối.
+- **Nhắc & không đề xuất khi trùng ca ngày liền kề (`js/scheduler.js`, `js/advisory.js`, `js/ui.js`, `js/app.js`):** Phát hiện trùng đúng khung giờ với ngày hôm trước hoặc hôm sau (bao gồm qua ranh giới ngày cuối tháng trước → ngày mùng 1 tháng mới), tăng phạt trong bộ tối ưu tự động và đẩy ứng viên xuống section **Không đề xuất / Không đủ điều kiện** kèm nhắc màu cam + nút **Vẫn chọn**.
+- **Tinh gọn cột Lý do cho giao diện Mobile (`js/advisory.js`, `js/ui.js`, `css/styles.css`):** Rút ngắn nhãn lý do xuống pill 2–3 từ (`Miễn GĐ lẻ`, `SQ chỉ Ca 7–11`, `Trùng Ca 2`, `Nghỉ < 4h`, `Thiếu 1.2 ca`...) và chỉ mở câu giải thích đầy đủ khi bấm vào pill, tránh kéo dài hàng trên màn hình nhỏ. Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.6.1` và `tests/verify.js` lên **38/38 PASS**.
+
 ## [1.6.0] - 2026-12-07
 
 ### Tối ưu chọn người, Nhóm đối tượng SQ/QNCN/CS, Luật Khu GĐ Ca 5–11 & Lịch nghỉ linh hoạt

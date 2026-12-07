@@ -208,6 +208,8 @@
     var sameDayCount = 0;
     var hasOverlap = false;
     var hasConsecutiveNight = false;
+    var hasPrevSameSlot = false;
+    var hasNextSameSlot = false;
 
     for (var i = 0; i < memberSlots.length; i++) {
       var ex = memberSlots[i];
@@ -223,6 +225,10 @@
       }
       if (slot.category === 'night' && ex.slot.category === 'night' && Math.abs(ex.day - day) === 1) {
         hasConsecutiveNight = true;
+      }
+      if (ex.slot.id === slot.id) {
+        if (ex.day === day - 1) hasPrevSameSlot = true;
+        else if (ex.day === day + 1) hasNextSameSlot = true;
       }
     }
 
@@ -245,6 +251,17 @@
       softWarnings.push({
         code: 'same_day_multiple',
         label: 'Trực ' + (sameDayCount + 1) + ' ca trong cùng ngày'
+      });
+    }
+    if (hasPrevSameSlot || hasNextSameSlot) {
+      var sameSlotDesc = hasPrevSameSlot && hasNextSameSlot
+        ? 'Trùng Ca ' + slot.id + ' với cả ngày hôm trước và hôm sau'
+        : (hasPrevSameSlot
+          ? 'Trùng Ca ' + slot.id + ' ngày hôm trước'
+          : 'Trùng Ca ' + slot.id + ' ngày hôm sau');
+      softWarnings.push({
+        code: 'consecutive_same_slot',
+        label: sameSlotDesc
       });
     }
     if (hasConsecutiveNight) {
@@ -760,6 +777,9 @@
         if (prev.slot.category === 'night' && curr.slot.category === 'night' && curr.day - prev.day === 1) {
           cost += 14;
         }
+        if (prev.slot.id === curr.slot.id && curr.day - prev.day === 1) {
+          cost += 28;
+        }
         var gap = getGapMinutes(prev.day, prev.slot, curr.day, curr.slot);
         if (gap < 480) cost += 10;
         else if (gap < 720) cost += 3;
@@ -774,6 +794,9 @@
         var bShift = bList[bi];
         if (bShift.slot.category === 'night' && firstCurr.slot.category === 'night') {
           cost += 14;
+        }
+        if (bShift.slot.id === firstCurr.slot.id) {
+          cost += 28;
         }
         var bGap = getGapMinutes(bShift.day, bShift.slot, firstCurr.day, firstCurr.slot);
         if (bGap < 480) cost += 10;

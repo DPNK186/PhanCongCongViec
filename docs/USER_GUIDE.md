@@ -20,7 +20,7 @@
 ### Bước 2: Tạo lịch và điều chỉnh (`1. Lịch gác`)
 - Bấm **Tạo lịch** trên thanh công cụ (hoặc nút **Tạo lịch tháng này ngay** ở thẻ hướng dẫn khi tháng còn trống).
 - Bấm **Hôm nay** để chuyển nhanh về tháng hiện tại và cuộn tới dòng ngày hôm nay.
-- **Phân công nhanh & xử lý việc đột xuất:** Bấm vào ô ca trực (hoặc nhấn `Enter`), hệ thống mở bảng chọn người dạng **1 hàng/người** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút mở `Lý do`, nút `Phân công`) và hiển thị sẵn danh sách **Không đủ điều kiện** ở phần dưới (có thể bấm **Ghi đè** khi thật sự cần thiết). Bấm **Cân đối từ ngày...** để chia lại phần cuối tháng.
+- **Phân công nhanh & xử lý việc đột xuất:** Bấm vào ô ca trực (hoặc nhấn `Enter`), hệ thống mở bảng chọn người dạng **1 hàng/người** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút pill mở `Lý do`, nút `Phân công`) — bạn có thể **bấm trực tiếp vào tên** ứng viên hợp lệ để phân công ngay. Người vừa trực cùng ca ở ngày liền kề hoặc không đủ điều kiện được tự động đẩy xuống section bên dưới (có thể bấm **Vẫn chọn** hoặc **Ghi đè** khi thật sự cần thiết). Bấm **Cân đối từ ngày...** để chia lại phần cuối tháng.
 - **Đổi ca trực tiếp:** Bật **Đổi ca (2 click)**, bấm ca thứ nhất, rồi bấm ca thứ hai để kiểm tra quy định và xác nhận.
 
 ### Bước 3: Đối chiếu công bằng (`2. Tổng hợp`)
