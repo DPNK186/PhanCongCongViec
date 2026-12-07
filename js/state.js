@@ -232,7 +232,13 @@
     if (!Array.isArray(absences) || !memberId || !dateStr) return null;
     for (var i = 0; i < absences.length; i++) {
       var ab = absences[i];
-      if (ab.memberId === memberId && ab.startDate <= dateStr && dateStr <= ab.endDate) {
+      if (!ab || ab.memberId !== memberId) continue;
+      var hasStart = Boolean(ab.startDate);
+      var hasEnd = Boolean(ab.endDate);
+      if (!hasStart && !hasEnd) continue;
+      var afterStart = !hasStart || ab.startDate <= dateStr;
+      var beforeEnd = !hasEnd || dateStr <= ab.endDate;
+      if (afterStart && beforeEnd) {
         return ab;
       }
     }
@@ -315,16 +321,58 @@
         customSlots: normalizeCustomSlots(Constants.TIME_SLOTS),
         minRestHours: Constants.DEFAULT_SETTINGS.minRestHours,
         maxShiftsPerDay: Constants.DEFAULT_SETTINGS.maxShiftsPerDay,
-        theme: Constants.DEFAULT_SETTINGS.theme
+        theme: Constants.DEFAULT_SETTINGS.theme,
+        familyRestV2Migrated: true
       },
       schedules: {}
     };
+  }
+
+  function sanitizeAllowedSlotIds(rawIds, rank) {
+    if (!Array.isArray(rawIds) || rawIds.length === 0) return null;
+    var rankInfo = (Constants.RANKS && Constants.RANKS[rank]) || (Constants.RANKS && Constants.RANKS.soldier);
+    var defaultSlots = rankInfo && Array.isArray(rankInfo.defaultSlots)
+      ? rankInfo.defaultSlots
+      : Constants.SHIFT_PRESETS.all11;
+    var restricted = Boolean(rankInfo && rankInfo.restrictedToDefault);
+
+    var validSet = {};
+    if (restricted) {
+      for (var r = 0; r < defaultSlots.length; r++) validSet[defaultSlots[r]] = true;
+    } else {
+      for (var v = 0; v < Constants.TIME_SLOTS.length; v++) validSet[Constants.TIME_SLOTS[v].id] = true;
+    }
+
+    var seen = {};
+    var clean = [];
+    for (var i = 0; i < rawIds.length; i++) {
+      var id = Number(rawIds[i]);
+      if (validSet[id] && !seen[id]) {
+        seen[id] = true;
+        clean.push(id);
+      }
+    }
+    if (clean.length === 0) return null;
+    clean.sort(function (a, b) { return a - b; });
+
+    if (clean.length === defaultSlots.length) {
+      var sameAsDefault = true;
+      for (var k = 0; k < clean.length; k++) {
+        if (clean[k] !== defaultSlots[k]) {
+          sameAsDefault = false;
+          break;
+        }
+      }
+      if (sameAsDefault) return null;
+    }
+    return clean;
   }
 
   function sanitizePersonnel(list) {
     if (!Array.isArray(list)) return cloneDeep(Constants.DEFAULT_PERSONNEL);
     var seenIds = {};
     var validGroups = Constants.GROUPS;
+    var validRanks = Constants.RANKS || {};
     var result = [];
     for (var i = 0; i < list.length; i++) {
       var item = list[i] || {};
@@ -334,6 +382,8 @@
       }
       seenIds[id] = true;
       var group = validGroups[item.group] ? item.group : 'standard';
+      var rank = validRanks[item.rank] ? item.rank : 'soldier';
+      var allowedSlotIds = sanitizeAllowedSlotIds(item.allowedSlotIds, rank);
       var start = parseDateISO(item.dutyStartDate) ? item.dutyStartDate.trim() : '';
       var end = parseDateISO(item.dutyEndDate) ? item.dutyEndDate.trim() : '';
       if (start && end && start > end) {
@@ -357,6 +407,8 @@
         id: id,
         name: String(item.name || ('Quân nhân ' + (i + 1))).trim() || ('Quân nhân ' + (i + 1)),
         group: group,
+        rank: rank,
+        allowedSlotIds: allowedSlotIds,
         status: status,
         dutyStartDate: start,
         dutyEndDate: end,
@@ -377,9 +429,14 @@
     for (var j = 0; j < list.length; j++) {
       var ab = list[j] || {};
       if (!memberIds[ab.memberId]) continue;
-      if (!parseDateISO(ab.startDate) || !parseDateISO(ab.endDate)) continue;
-      var s = ab.startDate <= ab.endDate ? ab.startDate : ab.endDate;
-      var e = ab.startDate <= ab.endDate ? ab.endDate : ab.startDate;
+      var s = parseDateISO(ab.startDate) ? ab.startDate.trim() : '';
+      var e = parseDateISO(ab.endDate) ? ab.endDate.trim() : '';
+      if (!s && !e) continue;
+      if (s && e && s > e) {
+        var tmp = s;
+        s = e;
+        e = tmp;
+      }
       result.push({
         id: String(ab.id || generateId('ab')),
         memberId: ab.memberId,
@@ -390,7 +447,9 @@
       });
     }
     result.sort(function (a, b) {
-      return a.startDate < b.startDate ? -1 : (a.startDate > b.startDate ? 1 : 0);
+      var ka = a.startDate || a.endDate || '';
+      var kb = b.startDate || b.endDate || '';
+      return ka < kb ? -1 : (ka > kb ? 1 : 0);
     });
     return result;
   }
@@ -427,13 +486,23 @@
     var lastSeq = parseInt(s.lastPersonnelSeq, 10);
     if (isNaN(lastSeq) || lastSeq < 0) lastSeq = 0;
 
+    var normalizedSlots = normalizeCustomSlots(s.customSlots);
+    if (!s.familyRestV2Migrated) {
+      for (var fm = 0; fm < normalizedSlots.length; fm++) {
+        if (normalizedSlots[fm].id >= 5 && normalizedSlots[fm].id <= 11) {
+          normalizedSlots[fm].isFamilyRestWindow = true;
+        }
+      }
+    }
+
     return {
       activeSlotIds: slotIds,
-      customSlots: normalizeCustomSlots(s.customSlots),
+      customSlots: normalizedSlots,
       minRestHours: minRest,
       maxShiftsPerDay: maxPerDay,
       theme: s.theme === 'dark' ? 'dark' : 'light',
-      lastPersonnelSeq: lastSeq
+      lastPersonnelSeq: lastSeq,
+      familyRestV2Migrated: true
     };
   }
 
@@ -592,7 +661,13 @@
       if (typeof localStorage !== 'undefined') {
         var raw = localStorage.getItem(Constants.STORAGE_KEY);
         if (raw) {
-          return sanitizeState(JSON.parse(raw));
+          var parsed = JSON.parse(raw);
+          var needsPersist = !(parsed && parsed.settings && parsed.settings.familyRestV2Migrated);
+          var clean = sanitizeState(parsed);
+          if (needsPersist) {
+            saveState(clean);
+          }
+          return clean;
         }
       }
     } catch (e) {
@@ -657,6 +732,7 @@
     formatShortTime: formatShortTime,
     normalizeCustomSlots: normalizeCustomSlots,
     updateCustomSlot: updateCustomSlot,
+    sanitizeAllowedSlotIds: sanitizeAllowedSlotIds,
     getMemberDutyStatusOnDate: getMemberDutyStatusOnDate,
     getMemberAbsenceOnDate: getMemberAbsenceOnDate,
     getMonthAvailabilitySummary: getMonthAvailabilitySummary,

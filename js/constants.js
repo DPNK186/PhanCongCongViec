@@ -14,9 +14,9 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.5.1';
+  var APP_VERSION = '1.6.0';
   var APP_AUTHOR = 'ĐPNE03';
-  var APP_RELEASE_DATE = '2026-12-06';
+  var APP_RELEASE_DATE = '2026-12-07';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
 
   var STORAGE_KEY = 'guard_scheduler_state_v2';
@@ -29,14 +29,14 @@
       id: 'family_even',
       label: 'Khu GĐ ngày chẵn',
       shortLabel: 'GĐ Chẵn',
-      description: 'Miễn trực khung 15:30–21:30 (Ca 5 & Ca 6) vào ngày chẵn (ngày % 2 === 0)',
+      description: 'Miễn trực khung 15:30–06:00 sáng hôm sau (Ca 5–Ca 11) vào ngày chẵn (ngày % 2 === 0)',
       badgeClass: 'badge-even'
     },
     family_odd: {
       id: 'family_odd',
       label: 'Khu GĐ ngày lẻ',
       shortLabel: 'GĐ Lẻ',
-      description: 'Miễn trực khung 15:30–21:30 (Ca 5 & Ca 6) vào ngày lẻ (ngày % 2 !== 0)',
+      description: 'Miễn trực khung 15:30–06:00 sáng hôm sau (Ca 5–Ca 11) vào ngày lẻ (ngày % 2 !== 0)',
       badgeClass: 'badge-odd'
     },
     standard: {
@@ -45,6 +45,38 @@
       shortLabel: 'Tiêu chuẩn',
       description: 'Không áp dụng miễn trừ khu gia đình',
       badgeClass: 'badge-std'
+    }
+  };
+
+  var OFFICER_SLOT_IDS = [7, 8, 9, 10, 11];
+
+  var RANKS = {
+    officer: {
+      id: 'officer',
+      label: 'Sĩ quan',
+      shortLabel: 'SQ',
+      description: 'Chỉ đảm nhiệm Ca 7–Ca 11 (21:30–06:00)',
+      defaultSlots: [7, 8, 9, 10, 11],
+      restrictedToDefault: true,
+      badgeClass: 'badge-rank-officer'
+    },
+    nco: {
+      id: 'nco',
+      label: 'QNCN',
+      shortLabel: 'QNCN',
+      description: 'Đảm nhiệm đủ 11 ca trực',
+      defaultSlots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      restrictedToDefault: false,
+      badgeClass: 'badge-rank-nco'
+    },
+    soldier: {
+      id: 'soldier',
+      label: 'Chiến sĩ',
+      shortLabel: 'CS',
+      description: 'Đảm nhiệm đủ 11 ca trực',
+      defaultSlots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      restrictedToDefault: false,
+      badgeClass: 'badge-rank-soldier'
     }
   };
 
@@ -65,11 +97,11 @@
     { id: 4,  startTime: '13:30', endTime: '15:30', label: '13:30 - 15:30', shortLabel: '13h30-15h30', hours: 2.0, category: 'day',     startMin: 810,  endMin: 930,  isFamilyRestWindow: false },
     { id: 5,  startTime: '15:30', endTime: '18:00', label: '15:30 - 18:00', shortLabel: '15h30-18h',   hours: 2.5, category: 'evening', startMin: 930,  endMin: 1080, isFamilyRestWindow: true  },
     { id: 6,  startTime: '18:00', endTime: '21:30', label: '18:00 - 21:30', shortLabel: '18h-21h30',   hours: 3.5, category: 'evening', startMin: 1080, endMin: 1290, isFamilyRestWindow: true  },
-    { id: 7,  startTime: '21:30', endTime: '23:30', label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night',   startMin: 1290, endMin: 1410, isFamilyRestWindow: false },
-    { id: 8,  startTime: '23:30', endTime: '01:00', label: '23:30 - 01:00', shortLabel: '23h30-01h',   hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: false },
-    { id: 9,  startTime: '01:00', endTime: '02:30', label: '01:00 - 02:30', shortLabel: '01h-02h30',   hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: false },
-    { id: 10, startTime: '02:30', endTime: '04:00', label: '02:30 - 04:00', shortLabel: '02h30-04h',   hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: false },
-    { id: 11, startTime: '04:00', endTime: '06:00', label: '04:00 - 06:00', shortLabel: '04h-06h',     hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: false }
+    { id: 7,  startTime: '21:30', endTime: '23:30', label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night',   startMin: 1290, endMin: 1410, isFamilyRestWindow: true  },
+    { id: 8,  startTime: '23:30', endTime: '01:00', label: '23:30 - 01:00', shortLabel: '23h30-01h',   hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: true  },
+    { id: 9,  startTime: '01:00', endTime: '02:30', label: '01:00 - 02:30', shortLabel: '01h-02h30',   hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: true  },
+    { id: 10, startTime: '02:30', endTime: '04:00', label: '02:30 - 04:00', shortLabel: '02h30-04h',   hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: true  },
+    { id: 11, startTime: '04:00', endTime: '06:00', label: '04:00 - 06:00', shortLabel: '04h-06h',     hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: true  }
   ];
 
   var SHIFT_PRESETS = {
@@ -82,21 +114,21 @@
    * Có thể thêm, sửa, xóa hoặc đặt ngày bắt đầu / kết thúc gác bất kỳ.
    */
   var DEFAULT_PERSONNEL = [
-    { id: 'p01', name: 'Nguyễn Văn An',   group: 'family_even', dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p02', name: 'Trần Minh Bình',  group: 'family_even', dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p03', name: 'Lê Hoàng Cường',  group: 'family_even', dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p04', name: 'Phạm Quốc Dũng',  group: 'family_even', dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p01', name: 'Nguyễn Văn An',   group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p02', name: 'Trần Minh Bình',  group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p03', name: 'Lê Hoàng Cường',  group: 'family_even', rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p04', name: 'Phạm Quốc Dũng',  group: 'family_even', rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
 
-    { id: 'p05', name: 'Hoàng Đức Em',    group: 'family_odd',  dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p06', name: 'Vũ Thanh Phong',  group: 'family_odd',  dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p07', name: 'Đặng Xuân Giang', group: 'family_odd',  dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p08', name: 'Bùi Tuấn Hải',    group: 'family_odd',  dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p09', name: 'Đỗ Quang Huy',    group: 'family_odd',  dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p05', name: 'Hoàng Đức Em',    group: 'family_odd',  rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p06', name: 'Vũ Thanh Phong',  group: 'family_odd',  rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p07', name: 'Đặng Xuân Giang', group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p08', name: 'Bùi Tuấn Hải',    group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p09', name: 'Đỗ Quang Huy',    group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
 
-    { id: 'p10', name: 'Ngô Văn Khánh',   group: 'standard',    dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p11', name: 'Dương Minh Long', group: 'standard',    dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p12', name: 'Lý Thành Nam',    group: 'standard',    dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p13', name: 'Trịnh Văn Quân',  group: 'standard',    dutyStartDate: '', dutyEndDate: '', note: '' }
+    { id: 'p10', name: 'Ngô Văn Khánh',   group: 'standard',    rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p11', name: 'Dương Minh Long', group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p12', name: 'Lý Thành Nam',    group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p13', name: 'Trịnh Văn Quân',  group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' }
   ];
 
   var ABSENCE_TYPES = {
@@ -142,7 +174,8 @@
     customSlots: JSON.parse(JSON.stringify(TIME_SLOTS)),
     minRestHours: 4,
     maxShiftsPerDay: 1,
-    theme: 'light'
+    theme: 'light',
+    familyRestV2Migrated: true
   };
 
   /**
@@ -170,6 +203,8 @@
     IDB_STORE: IDB_STORE,
     IDB_KEY: IDB_KEY,
     GROUPS: GROUPS,
+    RANKS: RANKS,
+    OFFICER_SLOT_IDS: OFFICER_SLOT_IDS,
     CATEGORIES: CATEGORIES,
     TIME_SLOTS: TIME_SLOTS,
     SHIFT_PRESETS: SHIFT_PRESETS,

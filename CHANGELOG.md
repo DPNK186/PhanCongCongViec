@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.0] - 2026-12-07
+
+### Tối ưu chọn người, Nhóm đối tượng SQ/QNCN/CS, Luật Khu GĐ Ca 5–11 & Lịch nghỉ linh hoạt
+- **Hộp thoại chọn người gọn 1 hàng/người (`js/ui.js`, `js/advisory.js`, `css/styles.css`):** Chuyển danh sách ứng viên ở Menu `1. Lịch gác` sang bảng 1 hàng/người gồm 5 cột (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút mở `Lý do` tại chỗ, nút `Phân công`); hiển thị sẵn section **Không đủ điều kiện** ngay bên dưới thay vì ẩn trong `<details>`, kèm ghi chú rõ quy tắc ngày chẵn/lẻ của ca đang chọn.
+- **Nhóm đối tượng song song (`Sĩ quan` / `QNCN` / `Chiến sĩ`) & Luật Khu GĐ Ca 5–Ca 11 (`js/constants.js`, `js/scheduler.js`, `js/state.js`):**
+  - Sĩ quan chỉ đảm nhiệm **Ca 7–Ca 11**; QNCN và Chiến sĩ đảm nhiệm đủ 11 ca.
+  - Chuẩn hóa luật Khu GĐ: miễn trực từ **Ca 5 đến hết Ca 11** (`15:30` ngày D → hết `06:00` sáng D+1) vào ngày chẵn/lẻ tương ứng (kèm migration tự động 1 lần `familyRestV2Migrated` cho dữ liệu cũ từ `v1.5.1` và lưu lại ngay khi tải trạng thái).
+- **Tick chọn ca đảm nhiệm & Định mức theo từng ca khả dụng (`index.html`, `js/ui.js`, `js/app.js`, `js/scheduler.js`, `js/export.js`):** Thêm mục mở rộng chọn từng ca đảm nhiệm (có nút chọn nhanh *Chỉ đêm*, *Bỏ sáng*, *Bỏ chiều*) trong Form Thêm và Modal Sửa quân nhân, cột `Đối tượng` (sửa được trong Batch Edit) + badge `Ca đảm nhiệm` bấm mở nhanh trên bảng, đồng bộ Xuất/Nhập CSV quân nhân; thuật toán tính định mức công bằng (`targetBySlot`, `targetShifts`, `targetHours`, `targetWeekend`) theo đúng từng ca khả dụng của mỗi quân nhân.
+- **Nghỉ phép / Công tác mở 1 đầu & cho phép Sửa (`js/state.js`, `js/ui.js`, `js/app.js`, `js/export.js`):** Hỗ trợ nhập chỉ `Từ ngày` hoặc chỉ `Đến ngày` cho các đợt nghỉ chưa rõ ngày kết thúc, và bổ sung nút **Sửa** mở hộp thoại chỉnh sửa trực tiếp thay vì phải xóa đi nhập lại.
+- **Cập nhật PWA & Kiểm thử:** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.6.0`, cập nhật tài liệu `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md` và mở rộng `tests/verify.js` lên **37/37 PASS**.
+
 ## [1.5.1] - 2026-12-06
 
 ### Gia cố mã hóa đầu-cuối Web Crypto (`LG-ENC-V2`)

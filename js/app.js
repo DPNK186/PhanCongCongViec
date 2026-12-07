@@ -479,15 +479,64 @@
       });
     }
 
+    // Slot picker helpers shared between Add Member form & Edit Member modal
+    function getSlotPickerCheckedIds(container, prefix) {
+      if (!container) return [];
+      var cbs = container.querySelectorAll('input[data-slot-picker="' + prefix + '"]');
+      var ids = [];
+      for (var i = 0; i < cbs.length; i++) {
+        if (cbs[i].checked && !cbs[i].disabled) {
+          ids.push(parseInt(cbs[i].value, 10));
+        }
+      }
+      return ids;
+    }
+
+    function updateSlotPickerCountLabel(container, prefix, countElId) {
+      var countEl = document.getElementById(countElId);
+      if (!countEl || !container) return;
+      var allLen = Scheduler.getAllSlots(appState).length;
+      var ids = getSlotPickerCheckedIds(container, prefix);
+      countEl.textContent = ids.length + '/' + allLen + ' ca';
+    }
+
+    function applySlotPickerPreset(container, prefix, preset, rankVal, countElId) {
+      if (!container) return;
+      var targetIds = null;
+      if (rankVal === 'officer') {
+        targetIds = Constants.OFFICER_SLOT_IDS ? Constants.OFFICER_SLOT_IDS.slice() : [7, 8, 9, 10, 11];
+      } else if (preset === 'night_only') {
+        targetIds = [7, 8, 9, 10, 11];
+      } else if (preset === 'no_morning') {
+        targetIds = [5, 6, 7, 8, 9, 10, 11];
+      } else if (preset === 'no_afternoon') {
+        targetIds = [1, 2, 7, 8, 9, 10, 11];
+      } else {
+        targetIds = Constants.SHIFT_PRESETS.all11.slice();
+      }
+      var set = {};
+      for (var i = 0; i < targetIds.length; i++) set[targetIds[i]] = true;
+      var cbs = container.querySelectorAll('input[data-slot-picker="' + prefix + '"]');
+      for (var j = 0; j < cbs.length; j++) {
+        if (!cbs[j].disabled) {
+          cbs[j].checked = Boolean(set[parseInt(cbs[j].value, 10)]);
+        }
+      }
+      updateSlotPickerCountLabel(container, prefix, countElId);
+    }
+
     // Tab 3 Add member (with inline validation + duplicate name confirmation)
     function finalizeAddNewMember(payload) {
       commitMutation(function (st) {
         var minSeq = (st.settings && st.settings.lastPersonnelSeq) || 0;
         var newId = Personnel ? Personnel.nextPersonnelId(st.personnel, minSeq) : State.generateId('p');
+        var rank = payload.rank || 'soldier';
         st.personnel.push({
           id: newId,
           name: payload.name,
           group: payload.group,
+          rank: rank,
+          allowedSlotIds: State.sanitizeAllowedSlotIds(payload.allowedSlotIds, rank),
           status: 'active',
           dutyStartDate: payload.dutyStartDate,
           dutyEndDate: payload.dutyEndDate,
@@ -501,6 +550,12 @@
 
       if (formAddMember) {
         formAddMember.reset();
+        var bodyEl = document.getElementById('new-member-slots-body');
+        if (bodyEl) {
+          bodyEl.setAttribute('data-rendered-rank', 'soldier');
+          bodyEl.innerHTML = UI.buildMemberSlotCheckboxesHtml('new-member', 'soldier', null, appState);
+          updateSlotPickerCountLabel(bodyEl, 'new-member', 'new-member-slots-count');
+        }
         formAddMember.classList.add('hidden');
         setToggleButtonState(btnToggleMember, formAddMember, '+ Thêm quân nhân', 'Đóng form thêm');
       }
@@ -509,16 +564,52 @@
     if (formAddMember) {
       formAddMember.noValidate = true;
       formAddMember.addEventListener('input', function () { UI.clearFormErrors(formAddMember); });
+      formAddMember.addEventListener('change', function (e) {
+        if (e.target && e.target.id === 'new-member-rank') {
+          var bodyEl = document.getElementById('new-member-slots-body');
+          if (bodyEl) {
+            var nextRank = e.target.value;
+            bodyEl.setAttribute('data-rendered-rank', nextRank);
+            bodyEl.innerHTML = UI.buildMemberSlotCheckboxesHtml('new-member', nextRank, null, appState);
+            updateSlotPickerCountLabel(bodyEl, 'new-member', 'new-member-slots-count');
+          }
+          return;
+        }
+        if (e.target && e.target.getAttribute('data-slot-picker') === 'new-member') {
+          updateSlotPickerCountLabel(document.getElementById('new-member-slots-body'), 'new-member', 'new-member-slots-count');
+        }
+      });
+      formAddMember.addEventListener('click', function (e) {
+        var presetBtn = e.target.closest('[data-action="member-slots-preset"][data-prefix="new-member"]');
+        if (presetBtn) {
+          var rankEl = document.getElementById('new-member-rank');
+          applySlotPickerPreset(
+            document.getElementById('new-member-slots-body'),
+            'new-member',
+            presetBtn.getAttribute('data-preset'),
+            rankEl ? rankEl.value : 'soldier',
+            'new-member-slots-count'
+          );
+        }
+      });
       formAddMember.addEventListener('submit', function (e) {
         e.preventDefault();
         UI.clearFormErrors(formAddMember);
         var nameInput = document.getElementById('new-member-name');
         var endInput = document.getElementById('new-member-end');
+        var rankEl = document.getElementById('new-member-rank');
         var name = nameInput.value.trim();
+        var rank = rankEl ? rankEl.value : 'soldier';
         var group = document.getElementById('new-member-group').value;
         var start = document.getElementById('new-member-start').value;
         var end = endInput.value;
         var note = document.getElementById('new-member-note').value.trim();
+
+        var checkedSlots = getSlotPickerCheckedIds(document.getElementById('new-member-slots-body'), 'new-member');
+        if (checkedSlots.length === 0) {
+          UI.showToast('Vui lòng chọn ít nhất 1 ca đảm nhiệm cho quân nhân.', 'warn');
+          return;
+        }
 
         if (!name) {
           UI.setFieldError('new-member-name', 'err-new-member-name', 'Vui lòng nhập họ và tên quân nhân.');
@@ -533,7 +624,9 @@
 
         var payload = {
           name: name,
+          rank: rank,
           group: group,
+          allowedSlotIds: State.sanitizeAllowedSlotIds(checkedSlots, rank),
           dutyStartDate: start,
           dutyEndDate: end,
           note: note
@@ -635,7 +728,9 @@
       if (!member) return;
       var origVal = field === 'status'
         ? (Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active'))
-        : (member[field] || '');
+        : (field === 'rank'
+          ? (Personnel && typeof Personnel.getMemberRank === 'function' ? Personnel.getMemberRank(member) : (member.rank || 'soldier'))
+          : (member[field] || ''));
       if (!uiState.batchDrafts[memberId]) uiState.batchDrafts[memberId] = {};
       if (String(value) === String(origVal)) {
         delete uiState.batchDrafts[memberId][field];
@@ -657,12 +752,24 @@
       var draft = uiState.batchDrafts[memberId] || {};
       var currentVal = draft[field] !== undefined
         ? draft[field]
-        : (field === 'status' ? (Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active')) : (member[field] || ''));
+        : (field === 'status'
+          ? (Personnel ? Personnel.getMemberStatus(member) : (member.status || 'active'))
+          : (field === 'rank'
+            ? (Personnel && typeof Personnel.getMemberRank === 'function' ? Personnel.getMemberRank(member) : (member.rank || 'soldier'))
+            : (member[field] || '')));
 
       cell.classList.add('is-editing');
       var editor = null;
 
-      if (field === 'group') {
+      if (field === 'rank') {
+        editor = document.createElement('select');
+        editor.className = 'control-select batch-inline-select';
+        editor.innerHTML = ''
+          + '<option value="soldier">Chiến sĩ (CS)</option>'
+          + '<option value="nco">QNCN</option>'
+          + '<option value="officer">Sĩ quan (SQ)</option>';
+        editor.value = currentVal;
+      } else if (field === 'group') {
         editor = document.createElement('select');
         editor.className = 'control-select batch-inline-select';
         editor.innerHTML = ''
@@ -850,6 +957,11 @@
         }, 'Đã xóa vĩnh viễn ' + deletedIds.length + ' hồ sơ khỏi mục Đã xóa.', 'warn');
         return;
       }
+      var editSlotsBtn = e.target.closest('[data-action="edit-member-slots"]');
+      if (editSlotsBtn) {
+        UI.openEditMemberModal(getCtx(), editSlotsBtn.getAttribute('data-member-id'), { openSlots: true });
+        return;
+      }
       var editBtn = e.target.closest('[data-action="edit-member"]');
       if (editBtn) {
         UI.openEditMemberModal(getCtx(), editBtn.getAttribute('data-member-id'));
@@ -887,12 +999,16 @@
         var endDate = endDateEl.value;
         var note = document.getElementById('abs-note').value.trim();
 
-        if (!memberId || !startDate || !endDate) {
-          UI.setFieldError('abs-end-date', 'err-abs-end-date', 'Vui lòng chọn đầy đủ ngày bắt đầu và ngày kết thúc.');
-          endDateEl.focus();
+        if (!memberId) {
+          UI.setFieldError('abs-end-date', 'err-abs-end-date', 'Vui lòng chọn quân nhân.');
           return;
         }
-        if (startDate > endDate) {
+        if (!startDate && !endDate) {
+          UI.setFieldError('abs-end-date', 'err-abs-end-date', 'Vui lòng nhập ít nhất Từ ngày hoặc Đến ngày.');
+          document.getElementById('abs-start-date').focus();
+          return;
+        }
+        if (startDate && endDate && startDate > endDate) {
           UI.setFieldError('abs-end-date', 'err-abs-end-date', 'Ngày kết thúc nghỉ phải sau hoặc bằng ngày bắt đầu.');
           endDateEl.focus();
           return;
@@ -905,7 +1021,7 @@
           var ent = curEntries[eKeys[i]];
           if (ent && ent.memberId === memberId) {
             var ds = State.formatDateISO(appState.currentYear, appState.currentMonth, ent.day);
-            if (startDate <= ds && ds <= endDate) conflicts++;
+            if ((!startDate || startDate <= ds) && (!endDate || ds <= endDate)) conflicts++;
           }
         }
 
@@ -919,7 +1035,9 @@
             note: note
           });
           st.absences.sort(function (a, b) {
-            return a.startDate < b.startDate ? -1 : (a.startDate > b.startDate ? 1 : 0);
+            var ka = a.startDate || a.endDate || '';
+            var kb = b.startDate || b.endDate || '';
+            return ka < kb ? -1 : (ka > kb ? 1 : 0);
           });
         });
 
@@ -928,6 +1046,8 @@
         } else {
           UI.showToast('Đã thêm lịch Nghỉ phép / Công tác.', 'success');
         }
+        document.getElementById('abs-start-date').value = '';
+        document.getElementById('abs-end-date').value = '';
         document.getElementById('abs-note').value = '';
         e.target.classList.add('hidden');
         setToggleButtonState(btnToggleAbsence, formAddAbsence, '+ Thêm lịch nghỉ', 'Đóng form thêm');
@@ -947,6 +1067,11 @@
         }
         var startEl = document.getElementById('abs-start-date');
         if (startEl) startEl.focus();
+        return;
+      }
+      var editAbsBtn = e.target.closest('[data-action="edit-absence"]');
+      if (editAbsBtn) {
+        UI.openEditAbsenceModal(getCtx(), editAbsBtn.getAttribute('data-absence-id'));
         return;
       }
       var delBtn = e.target.closest('[data-action="delete-absence"]');
@@ -1183,6 +1308,28 @@
         return;
       }
 
+      if (action === 'toggle-candidate-reason') {
+        var targetId = btn.getAttribute('data-target-id');
+        var detailRow = targetId ? document.getElementById(targetId) : null;
+        if (detailRow) {
+          var isHidden = detailRow.classList.toggle('hidden');
+          btn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
+        }
+        return;
+      }
+
+      if (action === 'member-slots-preset' && btn.getAttribute('data-prefix') === 'edit-member') {
+        var editRankEl = document.getElementById('edit-member-rank');
+        applySlotPickerPreset(
+          document.getElementById('edit-member-slots-body'),
+          'edit-member',
+          btn.getAttribute('data-preset'),
+          editRankEl ? editRankEl.value : 'soldier',
+          'edit-member-slots-count'
+        );
+        return;
+      }
+
       if (action === 'modal-toggle-lock') {
         var d1 = parseInt(btn.getAttribute('data-day'), 10);
         var s1 = parseInt(btn.getAttribute('data-slot-id'), 10);
@@ -1413,25 +1560,107 @@
       }
     });
 
+    document.getElementById('modal-body').addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'edit-member-rank') {
+        var editSlotsBody = document.getElementById('edit-member-slots-body');
+        if (editSlotsBody) {
+          var nextR = e.target.value;
+          editSlotsBody.innerHTML = UI.buildMemberSlotCheckboxesHtml('edit-member', nextR, null, appState);
+          updateSlotPickerCountLabel(editSlotsBody, 'edit-member', 'edit-member-slots-count');
+        }
+        return;
+      }
+      if (e.target && e.target.getAttribute('data-slot-picker') === 'edit-member') {
+        updateSlotPickerCountLabel(document.getElementById('edit-member-slots-body'), 'edit-member', 'edit-member-slots-count');
+      }
+    });
+
     document.getElementById('modal-body').addEventListener('input', function (e) {
-      var form = e.target.closest('#form-edit-member');
+      var form = e.target.closest('#form-edit-member, #form-edit-absence');
       if (form) UI.clearFormErrors(form);
     });
 
     document.getElementById('modal-body').addEventListener('submit', function (e) {
+      if (e.target.id === 'form-edit-absence') {
+        e.preventDefault();
+        UI.clearFormErrors(e.target);
+        var absId = e.target.getAttribute('data-absence-id');
+        var absMemberId = document.getElementById('edit-abs-member-id').value;
+        var absType = document.getElementById('edit-abs-type').value;
+        var absStart = document.getElementById('edit-abs-start-date').value;
+        var absEndEl = document.getElementById('edit-abs-end-date');
+        var absEnd = absEndEl.value;
+        var absNote = document.getElementById('edit-abs-note').value.trim();
+
+        if (!absStart && !absEnd) {
+          UI.setFieldError('edit-abs-end-date', 'err-edit-abs-end-date', 'Vui lòng nhập ít nhất Từ ngày hoặc Đến ngày.');
+          document.getElementById('edit-abs-start-date').focus();
+          return;
+        }
+        if (absStart && absEnd && absStart > absEnd) {
+          UI.setFieldError('edit-abs-end-date', 'err-edit-abs-end-date', 'Ngày kết thúc nghỉ phải sau hoặc bằng ngày bắt đầu.');
+          absEndEl.focus();
+          return;
+        }
+
+        var curEntriesAbs = State.getMonthSchedule(appState, appState.currentYear, appState.currentMonth).entries || {};
+        var absConflicts = 0;
+        var absEKeys = Object.keys(curEntriesAbs);
+        for (var ak = 0; ak < absEKeys.length; ak++) {
+          var aEnt = curEntriesAbs[absEKeys[ak]];
+          if (aEnt && aEnt.memberId === absMemberId) {
+            var aDs = State.formatDateISO(appState.currentYear, appState.currentMonth, aEnt.day);
+            if ((!absStart || absStart <= aDs) && (!absEnd || aDs <= absEnd)) absConflicts++;
+          }
+        }
+
+        commitMutation(function (st) {
+          for (var ai = 0; ai < st.absences.length; ai++) {
+            if (st.absences[ai].id === absId) {
+              st.absences[ai].memberId = absMemberId;
+              st.absences[ai].type = absType === 'duty' ? 'duty' : 'leave';
+              st.absences[ai].startDate = absStart;
+              st.absences[ai].endDate = absEnd;
+              st.absences[ai].note = absNote;
+              break;
+            }
+          }
+          st.absences.sort(function (a, b) {
+            var ka = a.startDate || a.endDate || '';
+            var kb = b.startDate || b.endDate || '';
+            return ka < kb ? -1 : (ka > kb ? 1 : 0);
+          });
+        });
+        UI.closeModal();
+        if (absConflicts > 0) {
+          UI.showToast('Đã cập nhật lịch nghỉ. Có ' + absConflicts + ' ca đã phân trong tháng bị trùng. Hãy cân đối lại lịch.', 'warn');
+        } else {
+          UI.showToast('Đã cập nhật lịch Nghỉ phép / Công tác.', 'success');
+        }
+        return;
+      }
+
       if (e.target.id !== 'form-edit-member') return;
       e.preventDefault();
       UI.clearFormErrors(e.target);
       var memberId = e.target.getAttribute('data-member-id');
       var nameInput = document.getElementById('edit-member-name');
       var endInput = document.getElementById('edit-member-end');
+      var rankEl = document.getElementById('edit-member-rank');
       var name = nameInput.value.trim();
+      var rank = rankEl ? rankEl.value : 'soldier';
       var group = document.getElementById('edit-member-group').value;
       var statusEl = document.getElementById('edit-member-status');
       var status = statusEl ? statusEl.value : 'active';
       var start = document.getElementById('edit-member-start').value;
       var end = endInput.value;
       var note = document.getElementById('edit-member-note').value.trim();
+
+      var checkedSlots = getSlotPickerCheckedIds(document.getElementById('edit-member-slots-body'), 'edit-member');
+      if (checkedSlots.length === 0) {
+        UI.showToast('Vui lòng chọn ít nhất 1 ca đảm nhiệm cho quân nhân.', 'warn');
+        return;
+      }
 
       var metaPatch = {};
       var metaInputs = e.target.querySelectorAll('[data-meta-key]');
@@ -1451,11 +1680,15 @@
         return;
       }
 
+      var cleanAllowed = State.sanitizeAllowedSlotIds(checkedSlots, rank);
+
       commitMutation(function (st) {
         for (var i = 0; i < st.personnel.length; i++) {
           if (st.personnel[i].id === memberId) {
             st.personnel[i].name = name;
+            st.personnel[i].rank = rank;
             st.personnel[i].group = group;
+            st.personnel[i].allowedSlotIds = cleanAllowed;
             st.personnel[i].status = status;
             st.personnel[i].dutyStartDate = start;
             st.personnel[i].dutyEndDate = end;

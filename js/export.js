@@ -394,12 +394,19 @@
 
   function formatMemberCSVRow(m, extraCols) {
     var grpObj = Constants.GROUPS[m.group] || Constants.GROUPS.standard;
+    var rankKey = Personnel && typeof Personnel.getMemberRank === 'function' ? Personnel.getMemberRank(m) : (m.rank || 'soldier');
+    var rankObj = (Constants.RANKS && Constants.RANKS[rankKey]) || { label: 'Chiến sĩ' };
+    var allowedStr = Array.isArray(m.allowedSlotIds) && m.allowedSlotIds.length > 0
+      ? m.allowedSlotIds.join(',')
+      : '';
     var stKey = Personnel ? Personnel.getMemberStatus(m) : (m.status || 'active');
     var stObj = (Constants.PERSONNEL_STATUSES && Constants.PERSONNEL_STATUSES[stKey]) || { label: 'Đang gác' };
     var row = [
       m.id,
       m.name,
+      rankObj.label,
       grpObj.shortLabel,
+      allowedStr,
       stObj.label,
       m.dutyStartDate || '',
       m.dutyEndDate || '',
@@ -415,7 +422,7 @@
   function buildPersonnelCSV(state) {
     var list = (state && state.personnel) || [];
     var extraCols = collectExtraMetaColumns(list);
-    var header = ['id', 'Họ và tên', 'Nhóm', 'Trạng thái', 'Bắt đầu gác', 'Kết thúc gác', 'Ghi chú'];
+    var header = ['id', 'Họ và tên', 'Đối tượng', 'Nhóm', 'Ca đảm nhiệm', 'Trạng thái', 'Bắt đầu gác', 'Kết thúc gác', 'Ghi chú'];
     for (var c = 0; c < extraCols.length; c++) {
       header.push(extraCols[c].label);
     }
@@ -460,6 +467,39 @@
       return 'family_odd';
     }
     return 'standard';
+  }
+
+  function normalizeImportedRank(rawRank) {
+    if (Personnel && typeof Personnel.normalizeRank === 'function') {
+      return Personnel.normalizeRank(rawRank);
+    }
+    var s = String(rawRank || '').trim().toLowerCase();
+    if (s === 'officer' || s === 'sq' || s.indexOf('sĩ quan') !== -1 || s.indexOf('si quan') !== -1) return 'officer';
+    if (s === 'nco' || s === 'qncn' || s.indexOf('chuyên nghiệp') !== -1) return 'nco';
+    return 'soldier';
+  }
+
+  function parseImportedAllowedSlots(rawSlots, rank) {
+    var s = String(rawSlots || '').trim();
+    if (!s || s === '-' || s.toLowerCase() === 'mặc định' || s.toLowerCase() === 'all') return null;
+    var parts = s.split(/[,\s;]+/);
+    var ids = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i].replace(/^ca\s*/i, '').trim();
+      if (!p) continue;
+      var rangeMatch = /^(\d+)\s*[-–]\s*(\d+)$/.exec(p);
+      if (rangeMatch) {
+        var a = parseInt(rangeMatch[1], 10);
+        var b = parseInt(rangeMatch[2], 10);
+        if (!isNaN(a) && !isNaN(b) && a <= b) {
+          for (var n = a; n <= b; n++) ids.push(n);
+        }
+      } else {
+        var num = parseInt(p, 10);
+        if (!isNaN(num)) ids.push(num);
+      }
+    }
+    return State.sanitizeAllowedSlotIds(ids, rank);
   }
 
   function normalizeImportedStatus(rawStatus) {
@@ -535,6 +575,15 @@
       if (target) {
         target.name = item.name;
         target.group = item.group;
+        if (item.hasRankCol) {
+          target.rank = item.rank;
+        }
+        var effRank = target.rank || 'soldier';
+        if (item.hasAllowedSlotsCol) {
+          target.allowedSlotIds = State.sanitizeAllowedSlotIds(item.allowedSlotIds, effRank);
+        } else if (item.hasRankCol) {
+          target.allowedSlotIds = State.sanitizeAllowedSlotIds(target.allowedSlotIds, effRank);
+        }
         target.status = item.hasStatusCol ? item.status : (target.status || 'active');
         if (res && res.mode === 'merge' && !item.hasStatusCol && target.status !== 'active') {
           target.status = 'active';
@@ -555,10 +604,16 @@
           : (Personnel ? Personnel.nextPersonnelId(nextList, minSeq) : State.generateId('p'));
         idxById[newId] = nextList.length;
         var finalStatus = item.hasStatusCol ? item.status : 'active';
+        var finalRank = item.hasRankCol ? item.rank : 'soldier';
+        var finalAllowed = item.hasAllowedSlotsCol
+          ? State.sanitizeAllowedSlotIds(item.allowedSlotIds, finalRank)
+          : null;
         nextList.push({
           id: newId,
           name: item.name,
           group: item.group,
+          rank: finalRank,
+          allowedSlotIds: finalAllowed,
           status: finalStatus,
           dutyStartDate: item.dutyStartDate,
           dutyEndDate: item.dutyEndDate,
@@ -604,14 +659,16 @@
 
     var rawHeader = rows[0].map(function (h) { return String(h || '').trim(); });
     var header = rawHeader.map(function (h) { return h.toLowerCase(); });
-    var colIdx = { id: -1, name: -1, group: -1, status: -1, start: -1, end: -1, note: -1 };
+    var colIdx = { id: -1, name: -1, rank: -1, group: -1, allowedSlots: -1, status: -1, start: -1, end: -1, note: -1 };
     var extraColMap = [];
 
     for (var c = 0; c < header.length; c++) {
       var h = header[c];
       if (h === 'id' || h === 'mã' || h === 'ma' || h === 'mã quân nhân') colIdx.id = c;
       else if (h === 'name' || h === 'họ và tên' || h === 'họ tên' || h === 'tên') colIdx.name = c;
+      else if (h === 'rank' || h === 'đối tượng' || h === 'doi tuong' || h === 'cấp bậc' || h === 'cap bac' || h === 'nhóm đối tượng') colIdx.rank = c;
       else if (h === 'group' || h === 'nhóm' || h === 'nhóm khu gia đình') colIdx.group = c;
+      else if (h === 'allowedslotids' || h === 'ca đảm nhiệm' || h === 'ca dam nhiem' || h === 'ca trực' || h === 'ca truc') colIdx.allowedSlots = c;
       else if (h === 'status' || h === 'trạng thái' || h === 'trang thai') colIdx.status = c;
       else if (h === 'dutystartdate' || h === 'bắt đầu gác' || h === 'ngày bắt đầu gác') colIdx.start = c;
       else if (h === 'dutyenddate' || h === 'kết thúc gác' || h === 'ngày kết thúc gác') colIdx.end = c;
@@ -625,7 +682,7 @@
     if (colIdx.name === -1) {
       extraColMap = [];
       if (rows[0].length >= 2) {
-        colIdx = { id: 0, name: 1, group: 2, status: -1, start: 3, end: 4, note: 5 };
+        colIdx = { id: 0, name: 1, rank: -1, group: 2, allowedSlots: -1, status: -1, start: 3, end: 4, note: 5 };
         startRow = 0;
       } else {
         return { ok: false, error: 'Không tìm thấy cột "name" (hoặc "Họ và tên") trong tệp CSV.' };
@@ -651,6 +708,10 @@
         continue;
       }
       var group = normalizeImportedGroup(colIdx.group >= 0 ? cells[colIdx.group] : '');
+      var hasRankCol = colIdx.rank >= 0 && String(cells[colIdx.rank] || '').trim() !== '';
+      var rank = hasRankCol ? normalizeImportedRank(cells[colIdx.rank]) : 'soldier';
+      var hasAllowedSlotsCol = colIdx.allowedSlots >= 0;
+      var allowedSlotIds = hasAllowedSlotsCol ? parseImportedAllowedSlots(cells[colIdx.allowedSlots], rank) : null;
       var hasStatusCol = colIdx.status >= 0 && String(cells[colIdx.status] || '').trim() !== '';
       var status = hasStatusCol ? normalizeImportedStatus(cells[colIdx.status]) : 'active';
       var start = normalizeImportedDate(colIdx.start >= 0 ? cells[colIdx.start] : '');
@@ -675,6 +736,10 @@
         rawId: rawId,
         name: rawName,
         group: group,
+        rank: rank,
+        hasRankCol: hasRankCol,
+        allowedSlotIds: allowedSlotIds,
+        hasAllowedSlotsCol: hasAllowedSlotsCol,
         status: status,
         hasStatusCol: hasStatusCol,
         dutyStartDate: start,
@@ -732,8 +797,8 @@
         ab.memberId,
         nameMap[ab.memberId] || '',
         ab.type === 'duty' ? 'Công tác' : 'Nghỉ phép',
-        State.formatDateVN(ab.startDate),
-        State.formatDateVN(ab.endDate),
+        ab.startDate ? State.formatDateVN(ab.startDate) : 'Không giới hạn',
+        ab.endDate ? State.formatDateVN(ab.endDate) : 'Chưa xác định',
         ab.note || ''
       ]));
     }

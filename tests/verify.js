@@ -118,11 +118,20 @@ test('2. Default 13-person 11-shift schedule: 0 hard violations & high fairness'
 test('3. Per-slot fairness distribution across active slots', function () {
   var st = State.createDefaultState(2026, 11);
   var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
-  var nonFamilySlotIds = [1, 2, 3, 4, 7, 8, 9, 10, 11];
+  var nonFamilySlotIds = [1, 2, 3, 4];
   for (var i = 0; i < nonFamilySlotIds.length; i++) {
     var col = res.stats.slotStats[nonFamilySlotIds[i]];
     assert(col.maxCount - col.minCount <= 2,
       'Slot ' + nonFamilySlotIds[i] + ' spread too wide: ' + col.minCount + '..' + col.maxCount);
+  }
+  var familySlotIds = [5, 6, 7, 8, 9, 10, 11];
+  for (var f = 0; f < familySlotIds.length; f++) {
+    var sid = familySlotIds[f];
+    for (var m = 0; m < res.stats.members.length; m++) {
+      var mem = res.stats.members[m];
+      var diff = Math.abs(mem.bySlot[sid].count - mem.targetBySlot[sid]);
+      assert(diff <= 2.2, 'Slot ' + sid + ' for ' + mem.name + ' deviates too far from target: actual=' + mem.bySlot[sid].count + ', target=' + mem.targetBySlot[sid].toFixed(2));
+    }
   }
 });
 
@@ -139,6 +148,7 @@ test('4. Prorated fairness with heavy leave/duty and overlapping cross-month ran
   assertAllHardConstraintsClean(st, 2026, 4, res.entries);
 
   var p01 = res.stats.memberMap['p01'];
+  var p02 = res.stats.memberMap['p02'];
   var p10 = res.stats.memberMap['p10'];
   var p11 = res.stats.memberMap['p11'];
 
@@ -148,7 +158,9 @@ test('4. Prorated fairness with heavy leave/duty and overlapping cross-month ran
   assert.strictEqual(p10.activeDays, 20);
   assert.strictEqual(p11.activeDays, 30);
 
-  assert(Math.abs(p01.targetShifts - p11.targetShifts * 0.5) < 0.01);
+  // So sánh định mức quy đổi trong cùng nhóm GĐ (p01 vs p02 cùng family_even; p10 vs p11 cùng standard)
+  assert(Math.abs(p10.targetShifts - p11.targetShifts * (20 / 30)) < 0.01);
+  assert(p01.targetShifts < p02.targetShifts * 0.6 && p01.targetShifts > p02.targetShifts * 0.4);
   assert(Math.abs(p01.deltaShifts) <= 1.5, 'p01 should not be penalized or overloaded: ' + p01.deltaShifts);
   assert(Math.abs(p10.deltaShifts) <= 1.5, 'p10 should match prorated quota: ' + p10.deltaShifts);
 });
@@ -373,7 +385,7 @@ test('14. Independent per-menu CSV builders include UTF-8 BOM and expected secti
   assert(csvSch.indexOf('LỊCH GÁC THÁNG 11/2026') !== -1);
   assert(csvSlotC.indexOf('Tích lũy') !== -1);
   assert(csvFair.indexOf('BẢNG ĐỊNH MỨC QUY ĐỔI') !== -1);
-  assert(csvPers.indexOf('id;Họ và tên;Nhóm;Trạng thái;Bắt đầu gác;Kết thúc gác;Ghi chú') !== -1);
+  assert(csvPers.indexOf('id;Họ và tên;Đối tượng;Nhóm;Ca đảm nhiệm;Trạng thái;Bắt đầu gác;Kết thúc gác;Ghi chú') !== -1);
   assert(csvAbs.indexOf('Việc riêng') !== -1);
 });
 
@@ -792,6 +804,170 @@ testAsync('30. Web Crypto domain separation isolates V2 key & preserves backward
       });
     });
   });
+});
+
+// 31. Sĩ quan chỉ gác Ca 7–11 & SQ Khu GĐ lẻ/chẵn nghỉ trọn phiên 24h đến 06:00 sáng hôm sau
+test('31. Officers only guard slots 7-11 and respect full odd/even family rest through 06:00 next day', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.personnel[0].rank = 'officer'; // p01: family_even
+  st.personnel[4].rank = 'officer'; // p05: family_odd
+  st.personnel[9].rank = 'officer'; // p10: standard
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+
+  var keys = Object.keys(res.entries);
+  for (var i = 0; i < keys.length; i++) {
+    var ent = res.entries[keys[i]];
+    if (!ent || !ent.memberId) continue;
+    if (ent.memberId === 'p01' || ent.memberId === 'p05' || ent.memberId === 'p10') {
+      assert(ent.slotId >= 7 && ent.slotId <= 11, 'Officer assigned outside slots 7-11: slot ' + ent.slotId);
+    }
+    if (ent.memberId === 'p01') {
+      assert(ent.day % 2 !== 0, 'Even-family officer assigned on even day ' + ent.day + ' slot ' + ent.slotId);
+    }
+    if (ent.memberId === 'p05') {
+      assert(ent.day % 2 === 0, 'Odd-family officer assigned on odd day ' + ent.day + ' slot ' + ent.slotId);
+    }
+  }
+
+  // Định mức SQ (chỉ Ca 7-11) phải thấp hơn QNCN/CS cùng nhóm GĐ (gác đủ 11 ca)
+  var p10Stat = res.stats.memberMap['p10'];
+  var p11Stat = res.stats.memberMap['p11'];
+  assert(p10Stat.targetShifts < p11Stat.targetShifts,
+    'Officer targetShifts should be lower than soldier in same family group: ' + p10Stat.targetShifts + ' vs ' + p11Stat.targetShifts);
+  assert.strictEqual(p10Stat.targetDay, 0);
+  assert.strictEqual(p10Stat.targetEvening, 0);
+});
+
+// 32. Luật Khu GĐ Ca 5–Ca 11 cho QNCN/CS (nghỉ từ 15:30 đến hết 06:00 sáng hôm sau)
+test('32. Family rest rule exempts slots 5-11 (15:30 to 06:00 next morning) for all ranks', function () {
+  var st = State.createDefaultState(2026, 11);
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+
+  var memberById = {};
+  for (var i = 0; i < st.personnel.length; i++) memberById[st.personnel[i].id] = st.personnel[i];
+
+  var keys = Object.keys(res.entries);
+  for (var k = 0; k < keys.length; k++) {
+    var ent = res.entries[keys[k]];
+    if (!ent || !ent.memberId) continue;
+    var mem = memberById[ent.memberId];
+    if (ent.slotId >= 5 && ent.slotId <= 11) {
+      if (mem.group === 'family_even') {
+        assert(ent.day % 2 !== 0, 'family_even member assigned slot ' + ent.slotId + ' on even day ' + ent.day);
+      } else if (mem.group === 'family_odd') {
+        assert(ent.day % 2 === 0, 'family_odd member assigned slot ' + ent.slotId + ' on odd day ' + ent.day);
+      }
+    }
+  }
+
+  // Kiểm tra Advisory khi bấm chọn nhanh trên ngày lẻ (Ca 5–11 phải đẩy toàn bộ GĐ Lẻ xuống ineligible)
+  for (var oddSlot = 5; oddSlot <= 11; oddSlot++) {
+    var oddRec = Advisory.getCandidateRecommendations({
+      state: st,
+      year: 2026,
+      month: 11,
+      entries: {},
+      day: 7,
+      slotId: oddSlot
+    });
+    var oddInElig = oddRec.eligible.filter(function (c) { return c.member.group === 'family_odd'; });
+    assert.strictEqual(oddInElig.length, 0, 'family_odd must be ineligible on odd day slot ' + oddSlot);
+  }
+});
+
+// 33. Tùy chỉnh ca đảm nhiệm (allowedSlotIds): bỏ tick Ca 1–4 cho quân nhân bận sáng
+test('33. Custom allowedSlotIds excludes unchecked slots in scheduling, fairness & advisory', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.personnel[10].allowedSlotIds = [5, 6, 7, 8, 9, 10, 11]; // p11 bận sáng (bỏ Ca 1-4)
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(st, 2026, 11, res.entries);
+
+  var p11Stat = res.stats.memberMap['p11'];
+  for (var s = 1; s <= 4; s++) {
+    assert.strictEqual(p11Stat.bySlot[s].count, 0, 'p11 must not be assigned unchecked slot ' + s);
+    assert.strictEqual(p11Stat.targetBySlot[s], 0, 'p11 targetBySlot for unchecked slot ' + s + ' must be 0');
+  }
+
+  var recMorning = Advisory.getCandidateRecommendations({
+    state: st,
+    year: 2026,
+    month: 11,
+    entries: res.entries,
+    day: 5,
+    slotId: 1
+  });
+  var p11Inel = recMorning.ineligible.filter(function (item) { return item.member.id === 'p11'; });
+  assert.strictEqual(p11Inel.length, 1);
+  assert(p11Inel[0].hardViolations.some(function (v) { return v.code === 'slot_not_allowed'; }));
+});
+
+// 34. Migration dữ liệu v1.5.1 cũ tự động bật isFamilyRestWindow cho Ca 5–11
+test('34. Legacy v1.5.1 settings migrate Ca 5-11 isFamilyRestWindow once while preserving custom times', function () {
+  var legacySlots = JSON.parse(JSON.stringify(Constants.TIME_SLOTS));
+  for (var i = 0; i < legacySlots.length; i++) {
+    legacySlots[i].isFamilyRestWindow = (legacySlots[i].id === 5 || legacySlots[i].id === 6);
+  }
+  legacySlots[0].startTime = '06:30';
+  var clean = State.sanitizeState({
+    currentYear: 2026,
+    currentMonth: 11,
+    personnel: [{ id: 'p01', name: 'A', group: 'standard' }],
+    settings: { activeSlotIds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], customSlots: legacySlots }
+  });
+  assert.strictEqual(clean.settings.familyRestV2Migrated, true);
+  assert.strictEqual(clean.settings.customSlots[0].startTime, '06:30');
+  assert.strictEqual(clean.settings.customSlots[3].isFamilyRestWindow, false);
+  for (var j = 4; j <= 10; j++) {
+    assert.strictEqual(clean.settings.customSlots[j].isFamilyRestWindow, true, 'Slot ' + (j + 1) + ' should be migrated');
+  }
+  assert.strictEqual(clean.personnel[0].rank, 'soldier');
+});
+
+// 35. Lịch Nghỉ phép / Công tác mở 1 đầu (chỉ nhập Từ ngày hoặc chỉ nhập Đến ngày)
+test('35. Open-ended absences (startDate only or endDate only) block scheduling and prorate correctly', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.absences = [
+    { id: 'ab_open_end', memberId: 'p10', type: 'leave', startDate: '2026-11-21', endDate: '', note: 'Nghỉ dài ngày chưa rõ ngày về' },
+    { id: 'ab_open_start', memberId: 'p11', type: 'duty', startDate: '', endDate: '2026-11-05', note: 'Công tác đến 05/11' }
+  ];
+  var clean = State.sanitizeState(st);
+  assert.strictEqual(clean.absences.length, 2);
+
+  var res = Scheduler.generateSchedule({ state: clean, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(clean, 2026, 11, res.entries);
+
+  var p10 = res.stats.memberMap['p10'];
+  var p11 = res.stats.memberMap['p11'];
+  assert.strictEqual(p10.leaveDays, 10);
+  assert.strictEqual(p10.activeDays, 20);
+  assert.strictEqual(p11.dutyDays, 5);
+  assert.strictEqual(p11.activeDays, 25);
+
+  var csvAbs = Export.buildAbsencesCSV(clean);
+  assert(csvAbs.indexOf('Chưa xác định') !== -1);
+  assert(csvAbs.indexOf('Không giới hạn') !== -1);
+});
+
+// 36. Xuất & Nhập CSV quân nhân bảo toàn Đối tượng (SQ/QNCN/CS) và Ca đảm nhiệm
+test('36. Personnel CSV export/import round-trips rank and custom allowedSlotIds', function () {
+  var st = State.createDefaultState(2026, 11);
+  st.personnel[0].rank = 'officer';
+  st.personnel[1].rank = 'nco';
+  st.personnel[1].allowedSlotIds = [5, 6, 7, 8, 9, 10, 11];
+
+  var csv = Export.buildPersonnelCSV(st);
+  assert(csv.indexOf('Sĩ quan') !== -1);
+  assert(csv.indexOf('5,6,7,8,9,10,11') !== -1);
+
+  var parsed = Export.parsePersonnelCSV(csv, []);
+  assert.strictEqual(parsed.ok, true);
+  assert.strictEqual(parsed.personnel[0].rank, 'officer');
+  assert.strictEqual(parsed.personnel[1].rank, 'nco');
+  assert.deepStrictEqual(parsed.personnel[1].allowedSlotIds, [5, 6, 7, 8, 9, 10, 11]);
 });
 
 (function runAsyncTests() {

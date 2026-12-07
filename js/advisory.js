@@ -253,12 +253,15 @@
           hardViolations: [{ code: 'current_holder', label: 'Đang giữ ca này / vừa báo bận đột xuất' }],
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
+          shortReason: 'Đang giữ ca này',
           rationale: 'Đang giữ ca hoặc vừa được rút khỏi ca này.'
         });
         continue;
       }
 
       if (check.hardViolations.length > 0) {
+        var shortViol = check.hardViolations[0].label
+          + (check.hardViolations.length > 1 ? ' (+' + (check.hardViolations.length - 1) + ')' : '');
         ineligible.push({
           member: member,
           stats: mStat,
@@ -266,6 +269,7 @@
           hardViolations: check.hardViolations,
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
+          shortReason: shortViol,
           rationale: 'Không đủ điều kiện: ' + check.hardViolations.map(function (v) { return v.label; }).join('; ') + '.'
         });
         continue;
@@ -332,6 +336,12 @@
         rationale += ' Lưu ý: ' + check.softWarnings.map(function (w) { return w.label.toLowerCase(); }).join(', ') + '.';
       }
 
+      var shortReason = (shiftDeficit > 0.25
+        ? 'Thiếu ' + shiftDeficit.toFixed(1) + ' ca'
+        : (shiftDeficit >= -0.25 ? 'Đạt ĐM (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ')' : 'Dư ' + Math.abs(shiftDeficit).toFixed(1) + ' ca'))
+        + (check.minGapMinutes === Infinity ? ' · Nghỉ trống' : ' · Nghỉ ' + restHours.toFixed(1) + 'h')
+        + (check.softWarnings.length > 0 ? ' · ' + check.softWarnings.length + ' lưu ý' : '');
+
       eligible.push({
         member: member,
         stats: mStat,
@@ -341,6 +351,7 @@
         minGapMinutes: check.minGapMinutes,
         hardViolations: [],
         softWarnings: check.softWarnings,
+        shortReason: shortReason,
         rationale: rationale
       });
     }

@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.5.1 · ĐPNE03</p>
+            <p class="brand-subtitle">v1.6.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -236,6 +236,14 @@
                 <span id="err-new-member-name" class="field-error" role="alert"></span>
               </div>
               <div class="form-field">
+                <label for="new-member-rank">Đối tượng</label>
+                <select id="new-member-rank">
+                  <option value="soldier">Chiến sĩ (đủ 11 ca)</option>
+                  <option value="nco">QNCN (đủ 11 ca)</option>
+                  <option value="officer">Sĩ quan (chỉ Ca 7–11)</option>
+                </select>
+              </div>
+              <div class="form-field">
                 <label for="new-member-group">Nhóm khu gia đình</label>
                 <select id="new-member-group">
                   <option value="standard">Tiêu chuẩn</option>
@@ -256,6 +264,10 @@
                 <label for="new-member-note">Ghi chú</label>
                 <input type="text" id="new-member-note" placeholder="VD: Bổ sung đợt 2">
               </div>
+              <details id="new-member-slots-details" class="formula-box form-span-full">
+                <summary>Mở rộng: Chọn ca đảm nhiệm (<span id="new-member-slots-count">11/11 ca</span>)</summary>
+                <div id="new-member-slots-body" style="margin-top:10px"></div>
+              </details>
               <div class="form-field form-submit">
                 <button type="submit" class="btn btn-primary">Lưu quân nhân</button>
               </div>
@@ -300,12 +312,12 @@
                 </div>
                 <div class="form-row-2">
                   <div class="form-field">
-                    <label for="abs-start-date">Từ ngày</label>
-                    <input type="date" id="abs-start-date" required>
+                    <label for="abs-start-date">Từ ngày (tùy chọn)</label>
+                    <input type="date" id="abs-start-date">
                   </div>
                   <div class="form-field">
-                    <label for="abs-end-date">Đến ngày</label>
-                    <input type="date" id="abs-end-date" required aria-describedby="err-abs-end-date">
+                    <label for="abs-end-date">Đến ngày (để trống nếu chưa rõ)</label>
+                    <input type="date" id="abs-end-date" aria-describedby="err-abs-end-date">
                     <span id="err-abs-end-date" class="field-error" role="alert"></span>
                   </div>
                 </div>

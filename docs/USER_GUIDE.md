@@ -9,18 +9,18 @@
 ## 2. Quy trình lập lịch và điều phối hàng tháng
 
 ### Bước 1: Kiểm tra quân số, nghỉ phép và giờ ca (`3. Quản lý`)
-1. **Quân số mở:** Bấm **+ Thêm quân nhân** để thêm người mới, hoặc bấm **Sửa** để đặt **Ngày bắt đầu gác** và **Ngày kết thúc gác** khi có người chuyển đến hoặc thôi gác giữa tháng. Giữ lại người cũ giúp bảo toàn lịch sử thống kê các tháng trước.
+1. **Quân số mở, Đối tượng & Ca đảm nhiệm:** Bấm **+ Thêm quân nhân** để thêm người mới, chọn **Đối tượng** (`Sĩ quan` chỉ gác Ca 7–11; `QNCN` và `Chiến sĩ` gác đủ 11 ca) và **Nhóm khu gia đình** (GĐ lẻ nghỉ Ca 5–Ca 11 ngày lẻ đến hết 06:00 sáng ngày chẵn; GĐ chẵn tương tự vào ngày chẵn). Mở rộng mục **Chọn ca đảm nhiệm** (hoặc bấm trực tiếp vào badge số ca trên bảng) để tick/bỏ tick từng ca cho quân nhân bận công việc sáng/chiều.
 2. **Sửa hàng loạt bằng Excel:**
-   - Bấm **Xuất CSV** để tải file danh sách quân nhân.
-   - Mở bằng Excel hoặc Google Sheets, sửa tên, nhóm (`family_even`, `family_odd`, `standard` hoặc `GĐ Chẵn`, `GĐ Lẻ`, `Tiêu chuẩn`), ngày bắt đầu/kết thúc gác (`YYYY-MM-DD` hoặc `DD/MM/YYYY`), rồi lưu dạng CSV UTF-8.
+   - Bấm **Xuất CSV** để tải file danh sách quân nhân (gồm cột `Đối tượng`, `Nhóm`, `Ca đảm nhiệm`, trạng thái và các trường mở rộng).
+   - Mở bằng Excel hoặc Google Sheets, chỉnh sửa thông tin rồi lưu dạng CSV UTF-8.
    - Bấm **Nhập CSV** để cập nhật toàn bộ danh sách. Bấm `Ctrl+Z` để hoàn tác nếu cần.
-3. **Nghỉ phép và công tác:** Nhập khoảng ngày nghỉ cho từng quân nhân. Hệ thống không xếp ca vào ngày nghỉ và tự trừ ngày nghỉ khỏi định mức.
-4. **Cấu hình ca trực:** Chọn nhanh **11 ca/ngày** hoặc **6 ca/ngày**, bật/tắt từng ca, hoặc sửa trực tiếp **Giờ bắt đầu**, **Giờ kết thúc**, **Phân loại** và cờ **Miễn GĐ**.
+3. **Nghỉ phép và công tác (hỗ trợ mở 1 đầu & Sửa):** Nhập khoảng ngày nghỉ cho từng quân nhân — có thể **chỉ nhập Từ ngày** (bỏ trống Đến ngày nếu chưa rõ ngày về) hoặc chỉ nhập Đến ngày. Bấm nút **Sửa** ngay trên từng đợt nghỉ để điều chỉnh thông tin hoặc bổ sung ngày kết thúc khi cần.
+4. **Cấu hình ca trực:** Chọn nhanh **11 ca/ngày** hoặc **6 ca/ngày**, bật/tắt từng ca, hoặc sửa trực tiếp **Giờ bắt đầu**, **Giờ kết thúc**, **Phân loại** và cờ **Miễn GĐ** (mặc định bật cho Ca 5–Ca 11).
 
 ### Bước 2: Tạo lịch và điều chỉnh (`1. Lịch gác`)
 - Bấm **Tạo lịch** trên thanh công cụ (hoặc nút **Tạo lịch tháng này ngay** ở thẻ hướng dẫn khi tháng còn trống).
 - Bấm **Hôm nay** để chuyển nhanh về tháng hiện tại và cuộn tới dòng ngày hôm nay.
-- **Xử lý việc đột xuất:** Bấm vào ô ca trực (hoặc chọn ô bằng phím `Tab` rồi nhấn `Enter`), bấm **Rút khỏi ca (Việc đột xuất)**, chọn ứng viên có điểm ưu tiên cao nhất trong danh sách gợi ý, rồi bấm **Cân đối từ ngày...** nếu muốn chia lại phần cuối tháng.
+- **Phân công nhanh & xử lý việc đột xuất:** Bấm vào ô ca trực (hoặc nhấn `Enter`), hệ thống mở bảng chọn người dạng **1 hàng/người** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút mở `Lý do`, nút `Phân công`) và hiển thị sẵn danh sách **Không đủ điều kiện** ở phần dưới (có thể bấm **Ghi đè** khi thật sự cần thiết). Bấm **Cân đối từ ngày...** để chia lại phần cuối tháng.
 - **Đổi ca trực tiếp:** Bật **Đổi ca (2 click)**, bấm ca thứ nhất, rồi bấm ca thứ hai để kiểm tra quy định và xác nhận.
 
 ### Bước 3: Đối chiếu công bằng (`2. Tổng hợp`)

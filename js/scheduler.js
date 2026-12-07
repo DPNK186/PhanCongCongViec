@@ -77,8 +77,47 @@
     return a.start >= b.end ? (a.start - b.end) : (b.start - a.end);
   }
 
+  function getMemberAllowedSlotIds(member, stateOrSlots) {
+    var allSlots = getAllSlots(stateOrSlots);
+    var rankKey = (member && Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
+    var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
+    var capIds = [];
+    if (rankInfo && rankInfo.restrictedToDefault && Array.isArray(rankInfo.defaultSlots)) {
+      capIds = rankInfo.defaultSlots.slice();
+    } else {
+      for (var i = 0; i < allSlots.length; i++) {
+        capIds.push(allSlots[i].id);
+      }
+    }
+    if (member && Array.isArray(member.allowedSlotIds) && member.allowedSlotIds.length > 0) {
+      var capSet = {};
+      for (var c = 0; c < capIds.length; c++) capSet[capIds[c]] = true;
+      var filtered = [];
+      var seen = {};
+      for (var j = 0; j < member.allowedSlotIds.length; j++) {
+        var sid = Number(member.allowedSlotIds[j]);
+        if (capSet[sid] && !seen[sid]) {
+          seen[sid] = true;
+          filtered.push(sid);
+        }
+      }
+      if (filtered.length > 0) {
+        filtered.sort(function (a, b) { return a - b; });
+        return filtered;
+      }
+    }
+    return capIds;
+  }
+
+  function isMemberAllowedSlot(member, slotId, stateOrSlots) {
+    var allowed = getMemberAllowedSlotIds(member, stateOrSlots);
+    return allowed.indexOf(Number(slotId)) !== -1;
+  }
+
   function isFamilyExemptOnSlot(member, day, slot) {
-    if (!member || !slot || !slot.isFamilyRestWindow) return false;
+    if (!member || !slot) return false;
+    var isOfficer = member.rank === 'officer';
+    if (!slot.isFamilyRestWindow && !isOfficer) return false;
     if (member.group === 'family_even' && day % 2 === 0) return true;
     if (member.group === 'family_odd' && day % 2 !== 0) return true;
     return false;
@@ -137,16 +176,30 @@
       });
     }
 
-    if (slot.isFamilyRestWindow) {
+    var rankKey = (Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
+    var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
+    if (rankInfo && rankInfo.restrictedToDefault && rankInfo.defaultSlots.indexOf(slot.id) === -1) {
+      hardViolations.push({
+        code: 'rank_slot_restricted',
+        label: rankInfo.label + ' chỉ đảm nhiệm Ca 7–Ca 11'
+      });
+    } else if (Array.isArray(member.allowedSlotIds) && member.allowedSlotIds.length > 0 && member.allowedSlotIds.indexOf(slot.id) === -1) {
+      hardViolations.push({
+        code: 'slot_not_allowed',
+        label: 'Không đảm nhiệm Ca ' + slot.id + ' (đã bỏ chọn)'
+      });
+    }
+
+    if (isFamilyExemptOnSlot(member, day, slot)) {
       if (member.group === 'family_even' && day % 2 === 0) {
         hardViolations.push({
           code: 'family_even',
-          label: 'Miễn trực khu gia đình ngày chẵn (' + slot.label + ')'
+          label: 'Miễn trực khu gia đình ngày chẵn (Ca ' + slot.id + ': ' + slot.label + ')'
         });
       } else if (member.group === 'family_odd' && day % 2 !== 0) {
         hardViolations.push({
           code: 'family_odd',
-          label: 'Miễn trực khu gia đình ngày lẻ (' + slot.label + ')'
+          label: 'Miễn trực khu gia đình ngày lẻ (Ca ' + slot.id + ': ' + slot.label + ')'
         });
       }
     }
@@ -262,27 +315,59 @@
     var totalActiveDays = 0;
     var totalActiveWeekendDays = 0;
     var totalEligibleEveningDays = 0;
+    var totalEligibleWeekendSlotDays = 0;
     var eligibleEveningDaysByMember = {};
     var activeWeekendDaysByMember = {};
+    var eligibleWeekendSlotDaysByMember = {};
+    var eligibleDaysByMemberSlot = {};
+    var totalEligibleDaysBySlot = {};
+
+    for (var sInit = 0; sInit < activeSlots.length; sInit++) {
+      totalEligibleDaysBySlot[activeSlots[sInit].id] = 0;
+    }
 
     for (var i = 0; i < personnel.length; i++) {
       var m = personnel[i];
       var av = availability[m.id];
       totalActiveDays += av.activeDays;
 
+      var allowedIds = getMemberAllowedSlotIds(m, allSlots);
+      var allowedSet = {};
+      for (var al = 0; al < allowedIds.length; al++) {
+        allowedSet[allowedIds[al]] = true;
+      }
+
+      var memSlotEligible = {};
+      for (var msInit = 0; msInit < activeSlots.length; msInit++) {
+        memSlotEligible[activeSlots[msInit].id] = 0;
+      }
+
       var eveDays = 0;
       var wkDays = 0;
+      var wkSlotDays = 0;
       for (var d = 1; d <= daysInMonth; d++) {
         if (av.unavailableDates.has(d)) continue;
-        if (isWeekendByDay[d]) wkDays++;
-        if (m.group === 'family_even' && d % 2 === 0) continue;
-        if (m.group === 'family_odd' && d % 2 !== 0) continue;
-        eveDays++;
+        var isWk = isWeekendByDay[d];
+        if (isWk) wkDays++;
+        var exemptDay = (m.group === 'family_even' && d % 2 === 0) || (m.group === 'family_odd' && d % 2 !== 0);
+        if (!exemptDay) eveDays++;
+
+        for (var asIdx = 0; asIdx < activeSlots.length; asIdx++) {
+          var actSlot = activeSlots[asIdx];
+          if (!allowedSet[actSlot.id]) continue;
+          if (exemptDay && actSlot.isFamilyRestWindow) continue;
+          memSlotEligible[actSlot.id] += 1;
+          totalEligibleDaysBySlot[actSlot.id] += 1;
+          if (isWk) wkSlotDays += 1;
+        }
       }
+      eligibleDaysByMemberSlot[m.id] = memSlotEligible;
       eligibleEveningDaysByMember[m.id] = eveDays;
       activeWeekendDaysByMember[m.id] = wkDays;
+      eligibleWeekendSlotDaysByMember[m.id] = wkSlotDays;
       totalEligibleEveningDays += eveDays;
       totalActiveWeekendDays += wkDays;
+      totalEligibleWeekendSlotDays += wkSlotDays;
     }
 
     var memberMap = {};
@@ -290,23 +375,31 @@
     for (var p = 0; p < personnel.length; p++) {
       var mem = personnel[p];
       var memAv = availability[mem.id];
-      var ratio = totalActiveDays > 0 ? (memAv.activeDays / totalActiveDays) : 0;
-      var eveRatio = totalEligibleEveningDays > 0
-        ? (eligibleEveningDaysByMember[mem.id] / totalEligibleEveningDays)
-        : ratio;
-      var wkRatio = totalActiveWeekendDays > 0
-        ? (activeWeekendDaysByMember[mem.id] / totalActiveWeekendDays)
-        : ratio;
+      var memSlotElig = eligibleDaysByMemberSlot[mem.id] || {};
+      var wkRatio = totalEligibleWeekendSlotDays > 0
+        ? (eligibleWeekendSlotDaysByMember[mem.id] / totalEligibleWeekendSlotDays)
+        : (totalActiveWeekendDays > 0 ? (activeWeekendDaysByMember[mem.id] / totalActiveWeekendDays) : 0);
 
       var bySlot = {};
       var targetBySlot = {};
+      var targetShifts = 0;
+      var targetHours = 0;
+      var targetDay = 0;
+      var targetEvening = 0;
+      var targetNight = 0;
+
       for (var k = 0; k < allSlots.length; k++) {
         var tSlot = allSlots[k];
         bySlot[tSlot.id] = { count: 0, hours: 0, days: [] };
         if (activeSlotIdSet[tSlot.id]) {
-          targetBySlot[tSlot.id] = tSlot.isFamilyRestWindow
-            ? (daysInMonth * eveRatio)
-            : (daysInMonth * ratio);
+          var denom = totalEligibleDaysBySlot[tSlot.id] || 0;
+          var tVal = denom > 0 ? (daysInMonth * ((memSlotElig[tSlot.id] || 0) / denom)) : 0;
+          targetBySlot[tSlot.id] = tVal;
+          targetShifts += tVal;
+          targetHours += tVal * tSlot.hours;
+          if (tSlot.category === 'day') targetDay += tVal;
+          else if (tSlot.category === 'evening') targetEvening += tVal;
+          else targetNight += tVal;
         } else {
           targetBySlot[tSlot.id] = 0;
         }
@@ -317,6 +410,8 @@
         memberId: mem.id,
         name: mem.name,
         group: mem.group,
+        rank: mem.rank || 'soldier',
+        allowedSlotIds: getMemberAllowedSlotIds(mem, allSlots),
         totalDaysInMonth: daysInMonth,
         rosterDays: memAv.rosterDays,
         inactiveDays: memAv.inactiveDays,
@@ -326,11 +421,11 @@
         activeDays: memAv.activeDays,
         activeWeekendDays: activeWeekendDaysByMember[mem.id],
         eligibleEveningDays: eligibleEveningDaysByMember[mem.id],
-        targetShifts: totalScheduledSlots * ratio,
-        targetHours: totalScheduledHours * ratio,
-        targetDay: totalDaySlots * ratio,
-        targetEvening: totalEveningSlots * eveRatio,
-        targetNight: totalNightSlots * ratio,
+        targetShifts: targetShifts,
+        targetHours: targetHours,
+        targetDay: targetDay,
+        targetEvening: targetEvening,
+        targetNight: targetNight,
         targetWeekend: totalWeekendSlots * wkRatio,
         targetBySlot: targetBySlot,
         actualShifts: 0,
@@ -808,7 +903,7 @@
       for (var pi = 0; pi < personnel.length; pi++) {
         var pm = personnel[pi];
         var curMs = baseStats.memberMap[pm.id];
-        if (!curMs || curMs.activeWeekendDays <= 0) {
+        if (!curMs || curMs.targetWeekend <= 0) {
           adjustedWeekendTargets[pm.id] = 0;
           continue;
         }
@@ -1170,6 +1265,8 @@
     getPrevMonth: getPrevMonth,
     getAbsInterval: getAbsInterval,
     getGapMinutes: getGapMinutes,
+    getMemberAllowedSlotIds: getMemberAllowedSlotIds,
+    isMemberAllowedSlot: isMemberAllowedSlot,
     isFamilyExemptOnSlot: isFamilyExemptOnSlot,
     checkHardConstraints: checkHardConstraints,
     computeFairnessStats: computeFairnessStats,

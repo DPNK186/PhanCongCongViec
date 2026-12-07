@@ -20,6 +20,23 @@
     deleted: 2
   };
 
+  function normalizeRank(raw) {
+    var s = String(raw || '').trim().toLowerCase();
+    if (!s) return 'soldier';
+    if (s === 'officer' || s === 'sq' || s.indexOf('sĩ quan') !== -1 || s.indexOf('si quan') !== -1) {
+      return 'officer';
+    }
+    if (s === 'nco' || s === 'qncn' || s.indexOf('chuyên nghiệp') !== -1 || s.indexOf('chuyen nghiep') !== -1) {
+      return 'nco';
+    }
+    return 'soldier';
+  }
+
+  function getMemberRank(member) {
+    if (!member) return 'soldier';
+    return normalizeRank(member.rank);
+  }
+
   function normalizeStatus(raw) {
     var s = String(raw || '').trim().toLowerCase();
     if (!s || s === 'active' || s.indexOf('đang') !== -1 || s.indexOf('dang') !== -1 || s === 'hoạt động' || s === 'hoat dong') {
@@ -265,6 +282,15 @@
           if (patch.group && Constants.GROUPS[patch.group]) {
             target.group = patch.group;
           }
+          if (patch.rank !== undefined) {
+            target.rank = normalizeRank(patch.rank);
+            target.allowedSlotIds = State.sanitizeAllowedSlotIds(
+              patch.allowedSlotIds !== undefined ? patch.allowedSlotIds : target.allowedSlotIds,
+              target.rank
+            );
+          } else if (patch.allowedSlotIds !== undefined) {
+            target.allowedSlotIds = State.sanitizeAllowedSlotIds(patch.allowedSlotIds, getMemberRank(target));
+          }
           if (patch.dutyStartDate !== undefined) {
             target.dutyStartDate = patch.dutyStartDate || '';
           }
@@ -314,6 +340,12 @@
       var nextGroup = patch.group !== undefined ? patch.group : target.group;
       if (!Constants.GROUPS[nextGroup]) nextGroup = target.group;
 
+      var curRank = getMemberRank(target);
+      var nextRank = patch.rank !== undefined ? normalizeRank(patch.rank) : curRank;
+      var nextAllowed = patch.allowedSlotIds !== undefined
+        ? State.sanitizeAllowedSlotIds(patch.allowedSlotIds, nextRank)
+        : (nextRank !== curRank ? State.sanitizeAllowedSlotIds(target.allowedSlotIds, nextRank) : (target.allowedSlotIds || null));
+
       var nextStatus = patch.status !== undefined ? normalizeStatus(patch.status) : getMemberStatus(target);
       var nextStart = patch.dutyStartDate !== undefined ? String(patch.dutyStartDate || '').trim() : (target.dutyStartDate || '');
       var nextEnd = patch.dutyEndDate !== undefined ? String(patch.dutyEndDate || '').trim() : (target.dutyEndDate || '');
@@ -329,9 +361,14 @@
         return { ok: false, error: 'Ngày kết thúc gác của "' + nextName + '" phải sau hoặc bằng ngày bắt đầu.' };
       }
 
+      var prevAllowedJson = JSON.stringify(target.allowedSlotIds || null);
+      var nextAllowedJson = JSON.stringify(nextAllowed || null);
+
       var changed = (
         target.name !== nextName
         || target.group !== nextGroup
+        || curRank !== nextRank
+        || prevAllowedJson !== nextAllowedJson
         || getMemberStatus(target) !== nextStatus
         || (target.dutyStartDate || '') !== nextStart
         || (target.dutyEndDate || '') !== nextEnd
@@ -341,6 +378,8 @@
       if (changed) {
         target.name = nextName;
         target.group = nextGroup;
+        target.rank = nextRank;
+        target.allowedSlotIds = nextAllowed;
         target.status = nextStatus;
         target.dutyStartDate = nextStart;
         target.dutyEndDate = nextEnd;
@@ -358,6 +397,8 @@
 
   return {
     STATUS_ORDER: STATUS_ORDER,
+    normalizeRank: normalizeRank,
+    getMemberRank: getMemberRank,
     normalizeStatus: normalizeStatus,
     getMemberStatus: getMemberStatus,
     normalizeNameKey: normalizeNameKey,

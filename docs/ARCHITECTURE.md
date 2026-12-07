@@ -21,7 +21,10 @@
     {
       "id": "p01",
       "name": "Nguyễn Văn An",
+      "rank": "nco",
       "group": "family_even",
+      "allowedSlotIds": null,
+      "status": "active",
       "dutyStartDate": "",
       "dutyEndDate": "",
       "note": ""
@@ -64,12 +67,15 @@ Mỗi ca lưu `startTime` (`HH:MM`), `endTime` (`HH:MM`), `category` (`day` | `e
 ## 3. Toán học công bằng và bộ tối ưu
 
 ### 3.1. Định mức quy đổi (`computeFairnessStats`)
-- $\text{RosterDays}_i$: số ngày trong tháng nằm trong `[dutyStartDate, dutyEndDate]`.
-- $\text{AbsenceDays}_i$: số ngày duy nhất (đã khử trùng lặp) có `leave` hoặc `duty` nằm trong $\text{RosterDays}_i$.
-- $\text{ActiveDays}_i = \text{RosterDays}_i - \text{AbsenceDays}_i$.
-- Định mức chuẩn:
-  $$\text{TargetShifts}_i = \text{TotalScheduledSlots} \times \frac{\text{ActiveDays}_i}{\sum_k \text{ActiveDays}_k}$$
-- Với các ca gắn cờ `isFamilyRestWindow` (mặc định Ca 5 và Ca 6 `15:30–21:30`), định mức riêng tính theo số ngày hợp lệ không vướng miễn khu gia đình ($\text{EligibleEveningDays}_i$).
+- **Phân loại song song (`rank` + `group` + `allowedSlotIds`):**
+  - `rank`: `officer` (Sĩ quan — giới hạn trong **Ca 7–Ca 11**), `nco` (QNCN — đủ 11 ca), `soldier` (Chiến sĩ — đủ 11 ca).
+  - `allowedSlotIds`: `null` (dùng mặc định theo `rank`) hoặc mảng ID ca do người dùng tick chọn (VD `[5,6,7,8,9,10,11]` cho quân nhân bận sáng).
+  - `absences`: hỗ trợ khoảng đóng `[startDate, endDate]` và **mở 1 đầu** (chỉ `startDate` hoặc chỉ `endDate`).
+- **Quy tắc Khu GĐ thống nhất (Ca 5–Ca 11):** Mặc định các ca từ **Ca 5 đến Ca 11** (`15:30` ngày D → hết `06:00` sáng D+1) gắn cờ `isFamilyRestWindow: true`. Người thuộc `family_even` / `family_odd` được miễn toàn bộ các ca này vào ngày chẵn / lẻ tương ứng (riêng Sĩ quan chỉ trực Ca 7–11 nên được miễn trọn phiên ngày chẵn/lẻ đến hết `06:00` sáng hôm sau).
+- **Định mức quy đổi theo từng ca khả dụng (`computeFairnessStats`):**
+  - Với mỗi quân nhân $i$ và mỗi ca hoạt động $s$, tính số ngày khả dụng $\text{EligibleDays}_{i,s}$ (loại ngày ngoài lịch/nghỉ phép/công tác, ca không đảm nhiệm và ngày miễn Khu GĐ).
+  - Định mức từng ca: $\text{TargetBySlot}_{i,s} = \text{DaysInMonth} \times \frac{\text{EligibleDays}_{i,s}}{\sum_k \text{EligibleDays}_{k,s}}$.
+  - Tổng định mức $\text{TargetShifts}_i = \sum_s \text{TargetBySlot}_{i,s}$ và $\text{TargetHours}_i = \sum_s (\text{TargetBySlot}_{i,s} \times \text{Hours}_s)$.
 
 ### 3.2. Bộ tối ưu 2 giai đoạn (`generateSchedule`)
 1. **Khởi tạo Greedy theo chi phí:** Xếp các ca có ràng buộc chặt trước (`evening`, rồi `night`, rồi `day`), chọn ứng viên không vi phạm ràng buộc cứng có mức tăng chi phí mục tiêu nhỏ nhất. Khi thiếu quân số nghiêm trọng, thuật toán chỉ nới lỏng ngưỡng `min_rest_gap` (vẫn giữ cứng phép, công tác, ngoài thời gian gác, Khu GĐ và trùng giờ) rồi gắn cờ cảnh báo.

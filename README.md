@@ -1,10 +1,17 @@
-# Lịch Gác (v1.5.1 · ĐPNE03)
+# Lịch Gác (v1.6.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.5.1)
+## 1. Tính năng nổi bật (v1.6.0)
+
+- **Chọn người nhanh dạng bảng 1 hàng/người & Nhóm đối tượng SQ/QNCN/CS (v1.6.0):**
+  - Tại Menu `1. Lịch gác`, hộp thoại chọn người hiển thị dạng bảng gọn **1 hàng/quân nhân** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút mở `Lý do` tại chỗ, nút `Phân công`); danh sách **Không đủ điều kiện** luôn hiển thị sẵn ở 1 section riêng bên dưới.
+  - Bổ sung nhóm đối tượng song song với Khu GĐ: **Sĩ quan (SQ)** chỉ gác **Ca 7–Ca 11**, **QNCN** và **Chiến sĩ (CS)** gác đủ 11 ca.
+  - **Luật Khu GĐ mới (Ca 5–Ca 11, từ 15:30 đến hết 06:00 sáng hôm sau):** Người thuộc GĐ lẻ nghỉ Ca 5–Ca 11 ngày lẻ (SQ GĐ lẻ nghỉ trọn phiên ngày lẻ đến 06:00 sáng ngày chẵn); GĐ chẵn tương tự vào ngày chẵn.
+  - **Chọn ca đảm nhiệm theo từng quân nhân & Định mức theo ca khả dụng:** Mục mở rộng tick chọn ca đảm nhiệm (có nút chọn nhanh cho người bận sáng/chiều) tại Menu `3. Quản lý`, đồng bộ Xuất/Nhập CSV và tự chia định mức công bằng theo từng ca khả dụng.
+  - **Lịch Nghỉ phép / Công tác mở 1 đầu & cho phép Sửa:** Hỗ trợ nhập chỉ `Từ ngày` (chưa rõ ngày về) hoặc chỉ `Đến ngày`, và thêm nút **Sửa** trực tiếp từng đợt nghỉ đã thêm.
 
 - **Đồng bộ Google Drive mã hóa đầu-cuối & Auto-Sync nền (v1.5.0–v1.5.1):** Tích hợp lớp mã hóa **Web Crypto API** (`PBKDF2-SHA256` **600.000 vòng** + **Domain Separation** + `AES-256-GCM`, Salt 16B & IV 12B ngẫu nhiên mỗi lần sao lưu, định dạng `LG-ENC-V2` tương thích ngược `LG-ENC-V1`) mã hóa toàn bộ dữ liệu trước khi tải lên thư mục riêng tư `appDataFolder` (`lich_gac_backup_enc.json`), gia hạn phiên tự động qua Cloudflare Worker, phát hiện xung đột 2 chiều có hộp thoại chọn bản giữ lại, và **Auto-Sync nền mỗi 1 giờ** (ưu tiên thao tác đồng bộ thủ công, dừng an toàn khi phát hiện xung đột).
 
