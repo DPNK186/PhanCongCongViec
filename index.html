@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.6.1 · ĐPNE03</p>
+            <p class="brand-subtitle">v1.7.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -153,12 +153,35 @@
           <span class="legend-tip">Bấm ô bất kỳ để báo bận đột xuất hoặc chọn người thay ca.</span>
         </div>
 
+        <div id="schedule-conflict-banner" class="hidden" role="alert"></div>
         <div id="schedule-empty-banner" class="hidden"></div>
         <div id="schedule-matrix-container" class="table-scroll-wrap"></div>
       </section>
 
       <!-- TAB 2: FAIRNESS & PER-SLOT COMPARISON -->
       <section id="panel-fairness" class="tab-panel">
+        <div class="panel-toolbar" style="margin-bottom:12px">
+          <div class="toolbar-left">
+            <label class="inline-field">
+              <span>Phân nhóm:</span>
+              <select id="select-summary-group-by" class="control-select" aria-label="Phân nhóm bảng tổng hợp">
+                <option value="rank">Theo đối tượng (SQ / QNCN / CS)</option>
+                <option value="group">Theo nhóm Khu GĐ</option>
+                <option value="slotProfile">Theo ca đảm nhiệm</option>
+                <option value="none">Tất cả (không chia nhóm)</option>
+              </select>
+            </label>
+            <label class="inline-field">
+              <span>Xem cá nhân:</span>
+              <select id="select-summary-member" class="control-select" aria-label="Xem tổng hợp cho 1 quân nhân">
+                <option value="">Tất cả quân nhân</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div id="member-summary-card" class="card hidden"></div>
+
         <div class="card">
           <div class="card-header">
             <div>

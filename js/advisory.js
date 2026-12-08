@@ -239,6 +239,58 @@
     }
   }
 
+  var NOT_ASSIGNED_CODES = {
+    rank_slot_restricted: true,
+    slot_not_allowed: true,
+    inactive: true,
+    deleted: true,
+    before_start: true,
+    after_end: true
+  };
+
+  function buildFullDetailItems(hardViolations, softWarnings, mStat, minGapMinutes) {
+    var items = [];
+    for (var i = 0; i < hardViolations.length; i++) {
+      items.push({ kind: 'hard', text: hardViolations[i].label });
+    }
+    for (var j = 0; j < softWarnings.length; j++) {
+      items.push({ kind: 'soft', text: softWarnings[j].label });
+    }
+    if (mStat) {
+      var pct = mStat.targetShifts > 0
+        ? Math.round((mStat.actualShifts / mStat.targetShifts) * 100)
+        : (mStat.actualShifts === 0 ? 100 : 0);
+      var restTxt = minGapMinutes === Infinity
+        ? 'trống (chưa có ca cận kề)'
+        : ((minGapMinutes / 60).toFixed(1) + 'h');
+      items.push({
+        kind: 'info',
+        text: 'Tải trực tháng: ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%) · Nghỉ gần nhất: ' + restTxt
+      });
+    }
+    return items;
+  }
+
+  function formatFullRationale(prefix, hardViolations, softWarnings, mStat, minGapMinutes) {
+    var parts = [];
+    if (hardViolations.length > 0) {
+      parts.push(prefix + ': ' + hardViolations.map(function (v) { return v.label; }).join('; ') + '.');
+    } else if (prefix) {
+      parts.push(prefix + '.');
+    }
+    if (softWarnings.length > 0) {
+      parts.push('Lưu ý khác: ' + softWarnings.map(function (w) { return w.label; }).join('; ') + '.');
+    }
+    if (mStat) {
+      var pct = mStat.targetShifts > 0
+        ? Math.round((mStat.actualShifts / mStat.targetShifts) * 100)
+        : (mStat.actualShifts === 0 ? 100 : 0);
+      var restTxt = minGapMinutes === Infinity ? 'trống' : ((minGapMinutes / 60).toFixed(1) + 'h');
+      parts.push('Tải trực: ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%), nghỉ gần nhất ' + restTxt + '.');
+    }
+    return parts.join(' ');
+  }
+
   function getCandidateRecommendations(params) {
     var state = params.state;
     var year = params.year;
@@ -262,6 +314,7 @@
 
     var eligible = [];
     var ineligible = [];
+    var notAssigned = [];
     var slotAvg = stats.slotStats[slotId] ? stats.slotStats[slotId].avgCount : 0;
 
     for (var i = 0; i < state.personnel.length; i++) {
@@ -279,34 +332,65 @@
         minRestHours: minRestHours
       });
 
+      var shiftDeficit = mStat.targetShifts - mStat.actualShifts;
+      var hoursDeficit = mStat.targetHours - mStat.actualHours;
+      var targetSlotVal = mStat.targetBySlot[slotId] || 0;
+      var slotDeficit = targetSlotVal - mStat.bySlot[slotId].count;
+      var shiftProgressGap = mStat.targetShifts > 0 ? (shiftDeficit / mStat.targetShifts) : 0;
+
       var isExcludedCurrent = excludeMemberId && member.id === excludeMemberId;
       if (isExcludedCurrent) {
+        var curViol = [{ code: 'current_holder', label: 'Đang giữ ca này / vừa báo bận đột xuất' }];
         ineligible.push({
           member: member,
           stats: mStat,
           score: -999,
-          hardViolations: [{ code: 'current_holder', label: 'Đang giữ ca này / vừa báo bận đột xuất' }],
+          shiftProgressGap: shiftProgressGap,
+          hardViolations: curViol,
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
-          shortReason: 'Đang giữ ca này',
-          rationale: 'Đang giữ ca hoặc vừa được rút khỏi ca này.'
+          shortReason: 'Đang giữ ca',
+          detailItems: buildFullDetailItems(curViol, check.softWarnings, mStat, check.minGapMinutes),
+          rationale: formatFullRationale('Đang giữ ca hoặc vừa được rút khỏi ca này', curViol, check.softWarnings, mStat, check.minGapMinutes)
         });
         continue;
       }
 
       if (check.hardViolations.length > 0) {
+        var isNotAssigned = false;
+        for (var hv = 0; hv < check.hardViolations.length; hv++) {
+          if (NOT_ASSIGNED_CODES[check.hardViolations[hv].code]) {
+            isNotAssigned = true;
+            break;
+          }
+        }
+        var totalIssues = check.hardViolations.length + check.softWarnings.length;
         var shortViol = getShortViolationLabel(check.hardViolations[0], slot, minRestHours)
-          + (check.hardViolations.length > 1 ? ' (+' + (check.hardViolations.length - 1) + ')' : '');
-        ineligible.push({
+          + (totalIssues > 1 ? ' (+' + (totalIssues - 1) + ')' : '');
+        var entryObj = {
           member: member,
           stats: mStat,
-          score: -500,
+          score: -500 - check.hardViolations.length * 20 - check.softWarnings.length * 5 + shiftProgressGap * 10,
+          shiftProgressGap: shiftProgressGap,
+          isNotAssigned: isNotAssigned,
           hardViolations: check.hardViolations,
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
           shortReason: shortViol,
-          rationale: 'Không đủ điều kiện: ' + check.hardViolations.map(function (v) { return v.label; }).join('; ') + '.'
-        });
+          detailItems: buildFullDetailItems(check.hardViolations, check.softWarnings, mStat, check.minGapMinutes),
+          rationale: formatFullRationale(
+            isNotAssigned ? 'Không đảm nhiệm ca này' : 'Không đủ điều kiện',
+            check.hardViolations,
+            check.softWarnings,
+            mStat,
+            check.minGapMinutes
+          )
+        };
+        if (isNotAssigned) {
+          notAssigned.push(entryObj);
+        } else {
+          ineligible.push(entryObj);
+        }
         continue;
       }
 
@@ -318,31 +402,49 @@
         }
       }
       if (sameSlotWarn) {
+        var softCount = check.softWarnings.length;
         ineligible.push({
           member: member,
           stats: mStat,
-          score: -100,
+          score: -100 - (softCount - 1) * 5 + shiftProgressGap * 10,
+          shiftProgressGap: shiftProgressGap,
           isSoftDemoted: true,
           hardViolations: [],
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
-          shortReason: 'Trùng Ca ' + slot.id,
-          rationale: 'Không đề xuất: ' + sameSlotWarn.label + '. Đã chuyển xuống danh sách bên dưới để tránh trùng khung giờ liên tiếp (vẫn có thể chọn nếu cần).'
+          shortReason: 'Trùng Ca ' + slot.id + (softCount > 1 ? ' (+' + (softCount - 1) + ')' : ''),
+          detailItems: buildFullDetailItems([], check.softWarnings, mStat, check.minGapMinutes),
+          rationale: formatFullRationale(
+            'Không đề xuất: ' + sameSlotWarn.label + ' (vẫn có thể chọn nếu cần)',
+            [],
+            check.softWarnings,
+            mStat,
+            check.minGapMinutes
+          )
         });
         continue;
       }
 
-      var shiftDeficit = mStat.targetShifts - mStat.actualShifts;
-      var hoursDeficit = mStat.targetHours - mStat.actualHours;
-      var slotDeficit = (mStat.targetBySlot[slotId] || 0) - mStat.bySlot[slotId].count;
+      var hoursProgressGap = mStat.targetHours > 0 ? (hoursDeficit / mStat.targetHours) : 0;
+      var slotProgressGap = targetSlotVal > 0 ? (slotDeficit / targetSlotVal) : 0;
 
       var catDeficit = 0;
-      if (slot.category === 'night') catDeficit = mStat.targetNight - mStat.actualNight;
-      else if (slot.category === 'evening') catDeficit = mStat.targetEvening - mStat.actualEvening;
-      else catDeficit = mStat.targetDay - mStat.actualDay;
+      var targetCat = 0;
+      if (slot.category === 'night') {
+        targetCat = mStat.targetNight;
+        catDeficit = mStat.targetNight - mStat.actualNight;
+      } else if (slot.category === 'evening') {
+        targetCat = mStat.targetEvening;
+        catDeficit = mStat.targetEvening - mStat.actualEvening;
+      } else {
+        targetCat = mStat.targetDay;
+        catDeficit = mStat.targetDay - mStat.actualDay;
+      }
+      var catProgressGap = targetCat > 0 ? (catDeficit / targetCat) : 0;
 
       var restHours = check.minGapMinutes === Infinity ? 48 : (check.minGapMinutes / 60);
-      var restBonus = Math.min(24, restHours) * 1.2;
+      // Giới hạn restBonus tối đa +6 điểm để tránh thiên vị SQ (vốn ít ca hơn nên luôn có khoảng nghỉ dài)
+      var restBonus = Math.min(12, restHours) * 0.5;
 
       var softPenalty = 0;
       for (var sw = 0; sw < check.softWarnings.length; sw++) {
@@ -353,26 +455,30 @@
       }
 
       var rawScore = 50
-        + shiftDeficit * 32
-        + hoursDeficit * 8
-        + slotDeficit * 22
-        + catDeficit * 16
+        + shiftProgressGap * 45
+        + hoursProgressGap * 12
+        + slotProgressGap * 24
+        + catProgressGap * 14
         + restBonus
         - softPenalty;
       var priorityScore = Math.round(rawScore * 10) / 10;
 
+      var completionPct = mStat.targetShifts > 0
+        ? Math.round((mStat.actualShifts / mStat.targetShifts) * 100)
+        : 100;
+
       var reasons = [];
       if (shiftDeficit > 0.25) {
-        reasons.push('đang thấp hơn định mức chuẩn ' + shiftDeficit.toFixed(1) + ' ca (đã trừ phép/công tác & thời gian nghỉ)');
+        reasons.push('mới đạt ' + completionPct + '% định mức (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca, thiếu ' + shiftDeficit.toFixed(1) + ' ca)');
       } else if (shiftDeficit >= -0.25) {
-        reasons.push('đang bám sát định mức chuẩn (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca)');
+        reasons.push('đang bám sát định mức ' + completionPct + '% (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca)');
       } else {
-        reasons.push('đang cao hơn định mức ' + Math.abs(shiftDeficit).toFixed(1) + ' ca nhưng khả dụng hợp lệ');
+        reasons.push('đã đạt ' + completionPct + '% định mức (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca) nhưng khả dụng hợp lệ');
       }
 
       var mySlotCount = mStat.bySlot[slotId].count;
       if (mySlotCount < slotAvg - 0.1) {
-        reasons.push('ít ca khung ' + slot.label + ' hơn mặt bằng (' + mySlotCount + ' so với TB ' + slotAvg.toFixed(1) + ')');
+        reasons.push('ít ca khung ' + slot.label + ' hơn mặt bằng nhóm đảm nhiệm (' + mySlotCount + ' so với TB ' + slotAvg.toFixed(1) + ')');
       }
       if (slot.category === 'night' && (mStat.targetNight - mStat.actualNight) > 0.2) {
         reasons.push('tải ca đêm đang thấp (' + mStat.actualNight + '/' + mStat.targetNight.toFixed(1) + ')');
@@ -393,9 +499,7 @@
         rationale += ' Lưu ý: ' + check.softWarnings.map(function (w) { return w.label.toLowerCase(); }).join(', ') + '.';
       }
 
-      var shortReason = (shiftDeficit > 0.25
-        ? 'Thiếu ' + shiftDeficit.toFixed(1) + ' ca'
-        : (shiftDeficit >= -0.25 ? 'Đạt ĐM' : 'Dư ' + Math.abs(shiftDeficit).toFixed(1) + ' ca'))
+      var shortReason = completionPct + '% ĐM'
         + (check.softWarnings.length > 0 ? ' · ' + check.softWarnings.length + ' lưu ý' : '');
 
       eligible.push({
@@ -404,6 +508,7 @@
         score: priorityScore,
         shiftDeficit: shiftDeficit,
         slotDeficit: slotDeficit,
+        completionPct: completionPct,
         minGapMinutes: check.minGapMinutes,
         hardViolations: [],
         softWarnings: check.softWarnings,
@@ -421,11 +526,16 @@
       return b.score - a.score;
     });
 
+    notAssigned.sort(function (a, b) {
+      return b.score - a.score;
+    });
+
     return {
       day: day,
       slot: slot,
       eligible: eligible,
-      ineligible: ineligible
+      ineligible: ineligible,
+      notAssigned: notAssigned
     };
   }
 

@@ -114,6 +114,135 @@
     return allowed.indexOf(Number(slotId)) !== -1;
   }
 
+  function auditScheduleCell(params) {
+    var state = params.state;
+    var member = params.member;
+    var day = params.day;
+    var slot = params.slot;
+    var year = params.year;
+    var month = params.month;
+    var todayISO = params.todayISO || '';
+
+    var conflicts = [];
+    var hasAbsenceConflict = false;
+    var hasSlotConflict = false;
+
+    if (!member || !slot) {
+      return { hasConflict: false, hasAbsenceConflict: false, hasSlotConflict: false, conflicts: conflicts };
+    }
+
+    var dateStr = State.formatDateISO(year, month, day);
+
+    // 1. Trùng lịch Nghỉ phép / Công tác (cảnh báo cả ngày đã qua lẫn tương lai)
+    var ab = State.getMemberAbsenceOnDate((state && state.absences) || [], member.id, dateStr);
+    if (ab) {
+      hasAbsenceConflict = true;
+      var isDuty = ab.type === 'duty';
+      conflicts.push({
+        code: 'absence_conflict',
+        type: ab.type,
+        shortLabel: isDuty ? 'Trùng CT' : 'Trùng Phép',
+        label: 'Trùng lịch ' + (isDuty ? 'Công tác' : 'Nghỉ phép') + (ab.note ? ' (' + ab.note + ')' : ''),
+        severity: 'danger'
+      });
+    }
+
+    // 2. Ngoài ca đảm nhiệm (chỉ cảnh báo từ ngày hôm nay trở đi, không cảnh báo ngày đã qua)
+    if (todayISO && dateStr >= todayISO) {
+      if (!isMemberAllowedSlot(member, slot.id, state)) {
+        hasSlotConflict = true;
+        var rankInfo = Constants.RANKS && Constants.RANKS[member.rank];
+        var isOfficerDay = rankInfo && rankInfo.restrictedToDefault && rankInfo.defaultSlots.indexOf(slot.id) === -1;
+        conflicts.push({
+          code: 'slot_not_allowed_future',
+          shortLabel: 'Ngoài ca',
+          label: isOfficerDay
+            ? ('Sĩ quan chỉ đảm nhiệm Ca 7–Ca 11 (Ca ' + slot.id + ' không thuộc phạm vi)')
+            : ('Ca ' + slot.id + ' không nằm trong ca đảm nhiệm hiện tại của quân nhân'),
+          severity: 'warn'
+        });
+      }
+    }
+
+    return {
+      hasConflict: conflicts.length > 0,
+      hasAbsenceConflict: hasAbsenceConflict,
+      hasSlotConflict: hasSlotConflict,
+      conflicts: conflicts
+    };
+  }
+
+  function computeGroupFairnessSummary(membersList, activeSlots, stateOrSlots, isCumulative) {
+    var list = Array.isArray(membersList) ? membersList : [];
+    var slots = Array.isArray(activeSlots) ? activeSlots : getAllSlots(stateOrSlots);
+    var eligibleMembers = [];
+    var sumSqShifts = 0;
+    var maxAbsDelta = 0;
+
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m) continue;
+      var tShifts = isCumulative ? (m.totalTargetShifts || 0) : (m.targetShifts || 0);
+      var aDays = isCumulative ? (m.totalActiveDays || 0) : (m.activeDays || 0);
+      if (aDays > 0 && tShifts > 0) {
+        eligibleMembers.push(m);
+        var d = m.deltaShifts || 0;
+        sumSqShifts += d * d;
+        if (Math.abs(d) > maxAbsDelta) maxAbsDelta = Math.abs(d);
+      }
+    }
+
+    var nElig = eligibleMembers.length;
+    var stdDevShifts = nElig > 0 ? Math.sqrt(sumSqShifts / nElig) : 0;
+    var fairnessIndex = nElig > 0
+      ? Math.max(0, Math.min(100, Math.round((100 - stdDevShifts * 15 - maxAbsDelta * 3) * 10) / 10))
+      : 100;
+
+    var slotStats = {};
+    for (var s = 0; s < slots.length; s++) {
+      var sid = slots[s].id;
+      var sumC = 0;
+      var sumH = 0;
+      var eligCnt = 0;
+      var minC = Infinity;
+      var maxC = 0;
+      for (var j = 0; j < list.length; j++) {
+        var row = list[j];
+        if (!row) continue;
+        var eligDays = row.eligibleDaysBySlot ? (row.eligibleDaysBySlot[sid] || 0) : 0;
+        if (eligDays > 0) {
+          var c = (row.bySlot && row.bySlot[sid]) ? row.bySlot[sid].count : 0;
+          var h = (row.bySlot && row.bySlot[sid]) ? row.bySlot[sid].hours : 0;
+          sumC += c;
+          sumH += h;
+          eligCnt++;
+          if (c < minC) minC = c;
+          if (c > maxC) maxC = c;
+        }
+      }
+      if (minC === Infinity) minC = 0;
+      slotStats[sid] = {
+        slotId: sid,
+        eligibleCount: eligCnt,
+        totalCount: sumC,
+        totalHours: sumH,
+        avgCount: eligCnt > 0 ? sumC / eligCnt : 0,
+        avgHours: eligCnt > 0 ? sumH / eligCnt : 0,
+        minCount: minC,
+        maxCount: maxC
+      };
+    }
+
+    return {
+      memberCount: list.length,
+      eligibleMemberCount: nElig,
+      stdDevShifts: stdDevShifts,
+      maxAbsDeltaShifts: maxAbsDelta,
+      fairnessIndex: fairnessIndex,
+      slotStats: slotStats
+    };
+  }
+
   function isFamilyExemptOnSlot(member, day, slot) {
     if (!member || !slot) return false;
     var isOfficer = member.rank === 'officer';
@@ -429,6 +558,7 @@
         group: mem.group,
         rank: mem.rank || 'soldier',
         allowedSlotIds: getMemberAllowedSlotIds(mem, allSlots),
+        eligibleDaysBySlot: memSlotElig,
         totalDaysInMonth: daysInMonth,
         rosterDays: memAv.rosterDays,
         inactiveDays: memAv.inactiveDays,
@@ -516,7 +646,7 @@
       st.deltaNight = st.actualNight - st.targetNight;
       st.deltaWeekend = st.actualWeekend - st.targetWeekend;
 
-      if (st.activeDays > 0) {
+      if (st.activeDays > 0 && st.targetShifts > 0) {
         activeMembers.push(st);
         sumSqShifts += st.deltaShifts * st.deltaShifts;
         sumSqHours += st.deltaHours * st.deltaHours;
@@ -537,14 +667,22 @@
       var slotDef = allSlots[si];
       var totalSlotCount = 0;
       var totalSlotHours = 0;
+      var eligibleSlotCount = 0;
+      var eligibleSlotHours = 0;
+      var eligibleMemberCount = 0;
       var minC = Infinity;
       var maxC = 0;
       for (var mi = 0; mi < membersList.length; mi++) {
         var mItem = membersList[mi];
         var cnt = mItem.bySlot[slotDef.id].count;
+        var hrs = mItem.bySlot[slotDef.id].hours;
         totalSlotCount += cnt;
-        totalSlotHours += mItem.bySlot[slotDef.id].hours;
-        if (mItem.activeDays > 0) {
+        totalSlotHours += hrs;
+        var eligD = mItem.eligibleDaysBySlot ? (mItem.eligibleDaysBySlot[slotDef.id] || 0) : 0;
+        if (eligD > 0) {
+          eligibleMemberCount++;
+          eligibleSlotCount += cnt;
+          eligibleSlotHours += hrs;
           if (cnt < minC) minC = cnt;
           if (cnt > maxC) maxC = cnt;
         }
@@ -552,10 +690,11 @@
       if (minC === Infinity) minC = 0;
       slotStats[slotDef.id] = {
         slotId: slotDef.id,
+        eligibleCount: eligibleMemberCount,
         totalCount: totalSlotCount,
         totalHours: totalSlotHours,
-        avgCount: nActive > 0 ? totalSlotCount / nActive : 0,
-        avgHours: nActive > 0 ? totalSlotHours / nActive : 0,
+        avgCount: eligibleMemberCount > 0 ? eligibleSlotCount / eligibleMemberCount : 0,
+        avgHours: eligibleMemberCount > 0 ? eligibleSlotHours / eligibleMemberCount : 0,
         minCount: minC,
         maxCount: maxC
       };
@@ -605,14 +744,19 @@
     for (var i = 0; i < personnel.length; i++) {
       var m = personnel[i];
       var bySlot = {};
+      var eligBySlot = {};
       for (var s = 0; s < allSlots.length; s++) {
         bySlot[allSlots[s].id] = { count: 0, hours: 0, dates: [] };
+        eligBySlot[allSlots[s].id] = 0;
       }
       var row = {
         member: m,
         memberId: m.id,
         name: m.name,
         group: m.group,
+        rank: m.rank || 'soldier',
+        allowedSlotIds: getMemberAllowedSlotIds(m, allSlots),
+        eligibleDaysBySlot: eligBySlot,
         totalActiveDays: 0,
         totalLeaveDays: 0,
         totalDutyDays: 0,
@@ -664,6 +808,7 @@
           var sid = allSlots[sl].id;
           targetRow.bySlot[sid].count += ms.bySlot[sid].count;
           targetRow.bySlot[sid].hours += ms.bySlot[sid].hours;
+          targetRow.eligibleDaysBySlot[sid] += (ms.eligibleDaysBySlot ? (ms.eligibleDaysBySlot[sid] || 0) : 0);
           var dList = ms.bySlot[sid].days;
           for (var di = 0; di < dList.length; di++) {
             targetRow.bySlot[sid].dates.push(State.pad2(dList[di]) + '/' + State.pad2(parsed.month));
@@ -677,7 +822,7 @@
       var it = aggList[r];
       it.deltaShifts = it.actualShifts - it.totalTargetShifts;
       it.deltaHours = it.actualHours - it.totalTargetHours;
-      if (it.totalActiveDays > 0 || it.actualShifts > 0) activeCount++;
+      if (it.totalActiveDays > 0 && it.totalTargetShifts > 0) activeCount++;
     }
 
     var slotStats = {};
@@ -685,14 +830,21 @@
       var sDef = allSlots[sIdx];
       var sumC = 0;
       var sumH = 0;
+      var eligSumC = 0;
+      var eligSumH = 0;
+      var eligCnt = 0;
       var minC = Infinity;
       var maxC = 0;
       for (var pIdx = 0; pIdx < aggList.length; pIdx++) {
         var item = aggList[pIdx];
         var c = item.bySlot[sDef.id].count;
+        var h = item.bySlot[sDef.id].hours;
         sumC += c;
-        sumH += item.bySlot[sDef.id].hours;
-        if (item.totalActiveDays > 0 || item.actualShifts > 0) {
+        sumH += h;
+        if ((item.eligibleDaysBySlot[sDef.id] || 0) > 0) {
+          eligCnt++;
+          eligSumC += c;
+          eligSumH += h;
           if (c < minC) minC = c;
           if (c > maxC) maxC = c;
         }
@@ -700,10 +852,11 @@
       if (minC === Infinity) minC = 0;
       slotStats[sDef.id] = {
         slotId: sDef.id,
+        eligibleCount: eligCnt,
         totalCount: sumC,
         totalHours: sumH,
-        avgCount: activeCount > 0 ? sumC / activeCount : 0,
-        avgHours: activeCount > 0 ? sumH / activeCount : 0,
+        avgCount: eligCnt > 0 ? eligSumC / eligCnt : 0,
+        avgHours: eligCnt > 0 ? eligSumH / eligCnt : 0,
         minCount: minC,
         maxCount: maxC
       };
@@ -1286,10 +1439,13 @@
     getActiveSlots: getActiveSlots,
     isWeekendDay: isWeekendDay,
     getPrevMonth: getPrevMonth,
+    getPrevMonth: getPrevMonth,
     getAbsInterval: getAbsInterval,
     getGapMinutes: getGapMinutes,
     getMemberAllowedSlotIds: getMemberAllowedSlotIds,
     isMemberAllowedSlot: isMemberAllowedSlot,
+    auditScheduleCell: auditScheduleCell,
+    computeGroupFairnessSummary: computeGroupFairnessSummary,
     isFamilyExemptOnSlot: isFamilyExemptOnSlot,
     checkHardConstraints: checkHardConstraints,
     computeFairnessStats: computeFairnessStats,

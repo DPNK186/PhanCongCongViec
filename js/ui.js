@@ -349,7 +349,10 @@
     }
 
     var now = new Date();
+    var todayISO = State.formatDateISO(now.getFullYear(), now.getMonth() + 1, now.getDate());
     var todayDay = (now.getFullYear() === stats.year && (now.getMonth() + 1) === stats.month) ? now.getDate() : -1;
+    var absenceConflictCount = 0;
+    var slotConflictCount = 0;
 
     var catFilter = uiState.categoryFilter || 'all';
     var visibleSlots = stats.activeSlots.filter(function (s) {
@@ -401,6 +404,27 @@
         var classes = ['shift-cell', 'shift-cat-' + slot.category];
         if (!holder) classes.push('is-unassigned');
         if (ent && (ent.forced || ent.relaxedRest)) classes.push('has-warning');
+
+        var cellAudit = holder
+          ? Scheduler.auditScheduleCell({
+            state: state,
+            member: holder.member,
+            day: day,
+            slot: slot,
+            year: stats.year,
+            month: stats.month,
+            todayISO: todayISO
+          })
+          : { hasConflict: false, hasAbsenceConflict: false, hasSlotConflict: false, conflicts: [] };
+
+        if (cellAudit.hasAbsenceConflict) {
+          absenceConflictCount++;
+          classes.push('has-conflict-absence');
+        } else if (cellAudit.hasSlotConflict) {
+          slotConflictCount++;
+          classes.push('has-conflict-slot');
+        }
+
         if (uiState.highlightMemberId) {
           if (holder && holder.memberId === uiState.highlightMemberId) classes.push('is-highlighted');
           else classes.push('is-dimmed');
@@ -411,13 +435,29 @@
 
         var flags = '';
         if (ent && ent.locked) flags += '<span title="Đã khóa tay">' + iconHtml('lock', { size: 12, className: 'ui-icon-sm' }) + '</span>';
-        if (ent && ent.forced) flags += '<span class="flag-warn" title="Ghi đè quản trị">' + iconHtml('alertTriangle', { size: 12, className: 'ui-icon-sm' }) + '</span>';
-        else if (ent && ent.relaxedRest) flags += '<span class="flag-warn" title="Khoảng nghỉ ngắn do thiếu quân số">' + iconHtml('clock', { size: 12, className: 'ui-icon-sm' }) + '</span>';
+        if (cellAudit.hasConflict) {
+          var conflictTip = cellAudit.conflicts.map(function (cf) { return cf.label; }).join('; ');
+          flags += '<span class="flag-warn" title="' + escapeHtml(conflictTip) + '">' + iconHtml('alertTriangle', { size: 12, className: 'ui-icon-sm' }) + '</span>';
+        } else if (ent && ent.forced) {
+          flags += '<span class="flag-warn" title="Ghi đè quản trị">' + iconHtml('alertTriangle', { size: 12, className: 'ui-icon-sm' }) + '</span>';
+        } else if (ent && ent.relaxedRest) {
+          flags += '<span class="flag-warn" title="Khoảng nghỉ ngắn do thiếu quân số">' + iconHtml('clock', { size: 12, className: 'ui-icon-sm' }) + '</span>';
+        }
+
+        var conflictTagHtml = '';
+        if (cellAudit.hasConflict) {
+          var firstCf = cellAudit.conflicts[0];
+          conflictTagHtml = '<span class="cell-conflict-tag ' + (firstCf.severity === 'danger' ? 'is-danger' : 'is-warn') + '">' + escapeHtml(firstCf.shortLabel) + '</span>';
+        }
 
         var cellAria = 'Ngày ' + State.pad2(day) + '/' + State.pad2(stats.month) + ', Ca ' + slot.id + ' (' + slot.label + '): '
-          + (holder ? holder.name : 'Chưa phân công');
+          + (holder ? holder.name : 'Chưa phân công')
+          + (cellAudit.hasConflict ? (' — Cảnh báo: ' + cellAudit.conflicts.map(function (cf) { return cf.label; }).join('; ')) : '');
+        var cellTitleAttr = cellAudit.hasConflict
+          ? (' title="' + escapeHtml(cellAudit.conflicts.map(function (cf) { return cf.label; }).join(' | ')) + '"')
+          : '';
 
-        html += '<td class="' + classes.join(' ') + '" tabindex="0" role="button" aria-label="' + escapeHtml(cellAria) + '" data-action="cell-click" data-day="' + day + '" data-slot-id="' + slot.id + '">';
+        html += '<td class="' + classes.join(' ') + '" tabindex="0" role="button" aria-label="' + escapeHtml(cellAria) + '"' + cellTitleAttr + ' data-action="cell-click" data-day="' + day + '" data-slot-id="' + slot.id + '">';
         if (holder) {
           html += '<div class="cell-top">'
             + '<span class="cell-name">' + escapeHtml(holder.name) + '</span>'
@@ -425,6 +465,7 @@
             + '</div>'
             + '<div class="cell-sub">'
             + '<span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span>'
+            + conflictTagHtml
             + '</div>';
         } else {
           html += '<div class="cell-top">'
@@ -461,7 +502,230 @@
 
     html += '</tbody></table>';
     container.innerHTML = html;
+
+    var conflictBanner = document.getElementById('schedule-conflict-banner');
+    if (conflictBanner) {
+      var totalCf = absenceConflictCount + slotConflictCount;
+      if (totalCf > 0) {
+        var cfParts = [];
+        if (absenceConflictCount > 0) cfParts.push('<strong>' + absenceConflictCount + ' ca trùng lịch Nghỉ phép/Công tác</strong>');
+        if (slotConflictCount > 0) cfParts.push('<strong>' + slotConflictCount + ' ca ngoài ca đảm nhiệm</strong> (từ hôm nay trở đi)');
+        conflictBanner.className = 'alert-box ' + (absenceConflictCount > 0 ? 'alert-danger' : 'alert-warn');
+        conflictBanner.innerHTML = iconHtml('alertTriangle', { size: 15 }) + ' <span>Phát hiện ' + cfParts.join(' và ') + ' trên lịch tháng ' + State.pad2(stats.month) + '/' + stats.year + '. Hãy bấm vào các ô có viền cảnh báo để thay người hoặc bấm <strong>Cân đối</strong>.</span>';
+      } else {
+        conflictBanner.className = 'hidden';
+        conflictBanner.innerHTML = '';
+      }
+    }
+
     renderAddMemberSlotsPicker(ctx);
+  }
+
+  function buildSummarySections(rowsData, groupBy, state) {
+    var visible = [];
+    for (var i = 0; i < rowsData.length; i++) {
+      var r = rowsData[i];
+      if (r.member && r.member.status === 'deleted' && r.actualShifts === 0) continue;
+      visible.push(r);
+    }
+
+    if (groupBy === 'none') {
+      return [{ key: 'all', title: 'Tất cả quân nhân', rows: visible }];
+    }
+
+    if (groupBy === 'group') {
+      var gOrder = ['family_even', 'family_odd', 'standard'];
+      var gMap = { family_even: [], family_odd: [], standard: [] };
+      for (var g = 0; g < visible.length; g++) {
+        var gk = Constants.GROUPS[visible[g].group] ? visible[g].group : 'standard';
+        gMap[gk].push(visible[g]);
+      }
+      var gSecs = [];
+      for (var gi = 0; gi < gOrder.length; gi++) {
+        var k = gOrder[gi];
+        if (gMap[k].length > 0) {
+          gSecs.push({ key: k, title: Constants.GROUPS[k].label, rows: gMap[k] });
+        }
+      }
+      return gSecs;
+    }
+
+    if (groupBy === 'slotProfile') {
+      var pMap = {};
+      var pKeys = [];
+      var allLen = Scheduler.getAllSlots(state).length;
+      for (var p = 0; p < visible.length; p++) {
+        var row = visible[p];
+        var allowed = Array.isArray(row.allowedSlotIds) ? row.allowedSlotIds : Scheduler.getMemberAllowedSlotIds(row.member, state);
+        var key = allowed.join(',');
+        if (!pMap[key]) {
+          var label = '';
+          if (allowed.length === allLen) label = 'Đảm nhiệm đủ ' + allLen + ' ca';
+          else if (key === '7,8,9,10,11') label = 'Đảm nhiệm Ca 7–Ca 11 (Ban đêm)';
+          else label = 'Tùy chỉnh (' + allowed.length + ' ca: Ca ' + allowed.join(', ') + ')';
+          pMap[key] = { key: key, title: label, rows: [] };
+          pKeys.push(key);
+        }
+        pMap[key].rows.push(row);
+      }
+      return pKeys.map(function (pk) { return pMap[pk]; });
+    }
+
+    // Mặc định: groupBy === 'rank' (Sĩ quan / QNCN / Chiến sĩ)
+    var rOrder = ['officer', 'nco', 'soldier'];
+    var rMap = { officer: [], nco: [], soldier: [] };
+    for (var ri = 0; ri < visible.length; ri++) {
+      var rk = (Constants.RANKS && Constants.RANKS[visible[ri].rank]) ? visible[ri].rank : 'soldier';
+      rMap[rk].push(visible[ri]);
+    }
+    var rSecs = [];
+    for (var ro = 0; ro < rOrder.length; ro++) {
+      var rKey = rOrder[ro];
+      if (rMap[rKey].length > 0) {
+        var rMeta = getRankInfo(rKey);
+        var sub = rKey === 'officer' ? ' · Ca 7–Ca 11' : ' · Đủ 11 ca';
+        rSecs.push({ key: rKey, title: rMeta.label + sub, rows: rMap[rKey] });
+      }
+    }
+    return rSecs;
+  }
+
+  function formatCompareDelta(diff, unit, digits) {
+    var d = typeof digits === 'number' ? digits : 0;
+    var sign = diff > 0 ? '+' : '';
+    var cls = diff > 0 ? 'delta-pos' : (diff < 0 ? 'delta-neg' : 'delta-zero');
+    return '<span class="' + cls + '">' + sign + diff.toFixed(d) + (unit || '') + '</span>';
+  }
+
+  function renderMemberSummaryCard(ctx, stats) {
+    var state = ctx.state;
+    var uiState = ctx.uiState || {};
+    var groupSel = document.getElementById('select-summary-group-by');
+    var memberSel = document.getElementById('select-summary-member');
+    var cardEl = document.getElementById('member-summary-card');
+
+    if (groupSel) {
+      groupSel.value = uiState.summaryGroupBy || 'rank';
+    }
+
+    if (memberSel) {
+      var selectedId = uiState.summaryMemberId || '';
+      var opts = '<option value="">Tất cả quân nhân</option>';
+      for (var i = 0; i < stats.members.length; i++) {
+        var m = stats.members[i];
+        if (m.member && m.member.status === 'deleted' && m.actualShifts === 0) continue;
+        var rInf = getRankInfo(m.rank);
+        opts += '<option value="' + escapeHtml(m.memberId) + '"' + (m.memberId === selectedId ? ' selected' : '') + '>'
+          + escapeHtml(m.name) + ' (' + escapeHtml(rInf.shortLabel) + ')</option>';
+      }
+      memberSel.innerHTML = opts;
+    }
+
+    if (!cardEl) return;
+    var targetId = uiState.summaryMemberId || '';
+    var cur = targetId ? stats.memberMap[targetId] : null;
+    if (!cur) {
+      cardEl.classList.add('hidden');
+      cardEl.innerHTML = '';
+      return;
+    }
+
+    var prevInfo = Scheduler.getPrevMonth(stats.year, stats.month);
+    var prevStats = Scheduler.computeFairnessStats({
+      state: state,
+      year: prevInfo.year,
+      month: prevInfo.month
+    });
+    var prev = prevStats.memberMap[targetId] || null;
+    var prevLabel = 'T' + State.pad2(prevInfo.month) + '/' + prevInfo.year;
+    var curLabel = 'T' + State.pad2(stats.month) + '/' + stats.year;
+    var hasPrevShifts = prev && prev.actualShifts > 0;
+
+    var rankObj = getRankInfo(cur.rank);
+    var grpObj = Constants.GROUPS[cur.group] || Constants.GROUPS.standard;
+    var slotSum = formatAllowedSlotsSummary(cur.member, state);
+    var curPct = cur.targetShifts > 0 ? Math.round((cur.actualShifts / cur.targetShifts) * 100) : (cur.actualShifts === 0 ? 100 : 0);
+
+    var diffShifts = prev ? (cur.actualShifts - prev.actualShifts) : 0;
+    var diffHours = prev ? (cur.actualHours - prev.actualHours) : 0;
+    var diffWk = prev ? (cur.actualWeekend - prev.actualWeekend) : 0;
+    var diffNight = prev ? (cur.actualNight - prev.actualNight) : 0;
+
+    var html = ''
+      + '<div class="card-header">'
+      + '  <div>'
+      + '    <h2 class="card-title">Tổng hợp cá nhân: ' + escapeHtml(cur.name) + ' '
+      + '      <span class="badge ' + rankObj.badgeClass + '">' + escapeHtml(rankObj.label) + '</span> '
+      + '      <span class="badge ' + grpObj.badgeClass + '">' + escapeHtml(grpObj.shortLabel) + '</span> '
+      + '      <span class="badge badge-std">' + escapeHtml(slotSum.text) + '</span>'
+      + '    </h2>'
+      + '    <p class="card-desc">Đối chiếu ' + curLabel + ' so với tháng liền trước (' + prevLabel + ')'
+      + (!hasPrevShifts ? ' — tháng trước chưa có dữ liệu lịch.' : '.')
+      + ' Khả dụng: <strong>' + cur.activeDays + '/' + cur.totalDaysInMonth + ' ngày</strong>'
+      + (cur.leaveDays > 0 ? ' · Phép: ' + cur.leaveDays + ' ngày' : '')
+      + (cur.dutyDays > 0 ? ' · Công tác: ' + cur.dutyDays + ' ngày' : '')
+      + '.</p>'
+      + '  </div>'
+      + '  <div class="toolbar-right">'
+      + '    <button type="button" class="btn btn-sm btn-secondary" data-action="clear-summary-member">Xem tất cả</button>'
+      + '  </div>'
+      + '</div>';
+
+    html += '<div class="member-summary-kpis">'
+      + '<div class="member-summary-kpi">'
+      + '  <div class="member-summary-kpi-label">Tổng số ca (' + curLabel + ')</div>'
+      + '  <div class="member-summary-kpi-val">' + cur.actualShifts + ' ca <small style="font-weight:600;color:var(--text-muted)">(' + curPct + '% ĐM)</small></div>'
+      + '  <div class="member-summary-kpi-sub">ĐM: ' + cur.targetShifts.toFixed(1) + ' · ' + prevLabel + ': ' + (prev ? prev.actualShifts : 0) + ' (' + formatCompareDelta(diffShifts, ' ca', 0) + ')</div>'
+      + '</div>'
+      + '<div class="member-summary-kpi">'
+      + '  <div class="member-summary-kpi-label">Tổng giờ trực</div>'
+      + '  <div class="member-summary-kpi-val">' + cur.actualHours.toFixed(1) + 'h</div>'
+      + '  <div class="member-summary-kpi-sub">ĐM: ' + cur.targetHours.toFixed(1) + 'h · ' + prevLabel + ': ' + (prev ? prev.actualHours.toFixed(1) : '0.0') + 'h (' + formatCompareDelta(diffHours, 'h', 1) + ')</div>'
+      + '</div>'
+      + '<div class="member-summary-kpi">'
+      + '  <div class="member-summary-kpi-label">Ca cuối tuần (T7 / CN)</div>'
+      + '  <div class="member-summary-kpi-val">' + cur.actualWeekend + ' ca</div>'
+      + '  <div class="member-summary-kpi-sub">ĐM: ' + cur.targetWeekend.toFixed(1) + ' · ' + prevLabel + ': ' + (prev ? prev.actualWeekend : 0) + ' (' + formatCompareDelta(diffWk, ' ca', 0) + ')</div>'
+      + '</div>'
+      + '<div class="member-summary-kpi">'
+      + '  <div class="member-summary-kpi-label">Ngày / Chiều-Tối / Đêm</div>'
+      + '  <div class="member-summary-kpi-val">' + cur.actualDay + ' / ' + cur.actualEvening + ' / ' + cur.actualNight + '</div>'
+      + '  <div class="member-summary-kpi-sub">Đêm ' + prevLabel + ': ' + (prev ? prev.actualNight : 0) + ' (' + formatCompareDelta(diffNight, ' ca', 0) + ')</div>'
+      + '</div>'
+      + '</div>';
+
+    html += '<div class="table-scroll-wrap"><table><thead><tr>'
+      + '<th>Khung giờ</th>'
+      + '<th>' + curLabel + ' (Ca / Giờ)</th>'
+      + '<th>Định mức ' + curLabel + '</th>'
+      + '<th>' + prevLabel + ' (Ca / Giờ)</th>'
+      + '<th>So với ' + prevLabel + '</th>'
+      + '<th>Ngày trực trong ' + curLabel + '</th>'
+      + '</tr></thead><tbody>';
+
+    for (var s = 0; s < stats.activeSlots.length; s++) {
+      var sl = stats.activeSlots[s];
+      var isAllowed = cur.allowedSlotIds.indexOf(sl.id) !== -1;
+      var cInfo = cur.bySlot[sl.id];
+      var pInfo = prev ? prev.bySlot[sl.id] : { count: 0, hours: 0 };
+      var dCnt = cInfo.count - pInfo.count;
+      var dDates = cInfo.days.map(function (d) { return State.pad2(d) + '/' + State.pad2(stats.month); }).join(', ');
+
+      html += '<tr>'
+        + '<td><strong>Ca ' + sl.id + '</strong> <span class="day-meta">(' + escapeHtml(sl.label) + ')</span></td>'
+        + (isAllowed || cInfo.count > 0
+          ? '<td class="num-cell"><strong>' + cInfo.count + ' ca</strong> (' + cInfo.hours.toFixed(1) + 'h)</td>'
+            + '<td class="num-cell">' + (cur.targetBySlot[sl.id] || 0).toFixed(1) + ' ca</td>'
+            + '<td class="num-cell">' + pInfo.count + ' ca (' + pInfo.hours.toFixed(1) + 'h)</td>'
+            + '<td class="num-cell">' + formatCompareDelta(dCnt, ' ca', 0) + '</td>'
+            + '<td>' + (dDates ? escapeHtml(dDates) : '<span class="day-meta">-</span>') + '</td>'
+          : '<td colspan="5" class="slot-not-assigned-rank">Không đảm nhiệm Ca ' + sl.id + '</td>')
+        + '</tr>';
+    }
+    html += '</tbody></table></div>';
+
+    cardEl.classList.remove('hidden');
+    cardEl.innerHTML = html;
   }
 
   function renderSlotComparison(ctx, stats) {
@@ -516,6 +780,10 @@
       }
     }
 
+    var groupBy = uiState.summaryGroupBy || 'rank';
+    var sections = buildSummarySections(rowsData, groupBy, state);
+    var totalCols = activeSlots.length + 5;
+
     var html = '<table><thead><tr>';
     html += '<th class="sticky-col">Quân nhân</th>';
     html += '<th>Nhóm</th>';
@@ -531,78 +799,112 @@
     html += '<th>Chênh lệch</th>';
     html += '</tr></thead><tbody>';
 
-    for (var i = 0; i < rowsData.length; i++) {
-      var row = rowsData[i];
-      if (row.member && row.member.status === 'deleted' && row.actualShifts === 0) continue;
-      var grp = Constants.GROUPS[row.group] || Constants.GROUPS.standard;
-      var targetShifts = isCumulative ? row.totalTargetShifts : row.targetShifts;
-      var targetHours = isCumulative ? row.totalTargetHours : row.targetHours;
-      var activeDays = isCumulative ? row.totalActiveDays : row.activeDays;
-
-      html += '<tr>';
-      html += '<td class="sticky-col"><strong>' + escapeHtml(row.name) + '</strong>'
-        + (activeDays === 0 ? ' <span class="badge badge-warn">Nghỉ cả kỳ</span>' : '')
-        + '</td>';
-      html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
-
-      for (var si = 0; si < activeSlots.length; si++) {
-        var slotObj = activeSlots[si];
-        var cell = row.bySlot[slotObj.id];
-        var colStat = slotStats[slotObj.id];
-        var avgC = colStat ? colStat.avgCount : 0;
-
-        var heat = 'heat-0';
-        if (cell.count > 0) {
-          var diffRatio = avgC > 0 ? (cell.count - avgC) / Math.max(1, avgC) : 0;
-          if (diffRatio <= -0.25) heat = 'heat-1';
-          else if (diffRatio <= 0.25) heat = 'heat-2';
-          else if (diffRatio <= 0.6) heat = 'heat-3';
-          else heat = 'heat-4';
-        }
-
-        var dateList = isCumulative
-          ? cell.dates
-          : cell.days.map(function (d) { return State.pad2(d) + '/' + State.pad2(stats.month); });
-        var titleText = row.name + ' · Ca ' + slotObj.id + ' (' + slotObj.label + '): '
-          + cell.count + ' ca / ' + cell.hours.toFixed(1) + 'h'
-          + (dateList.length ? ' — Ngày: ' + dateList.join(', ') : '');
-
-        var cellContent = '';
-        if (metric === 'count') {
-          cellContent = '<span class="slot-cell-main">' + cell.count + '</span>';
-        } else if (metric === 'hours') {
-          cellContent = '<span class="slot-cell-main">' + cell.hours.toFixed(1) + 'h</span>';
-        } else {
-          cellContent = '<span class="slot-cell-main">' + cell.count + ' ca</span>'
-            + '<span class="slot-cell-sub">' + cell.hours.toFixed(1) + 'h</span>';
-        }
-
-        html += '<td class="num-cell slot-detail-cell ' + heat + '" tabindex="0" role="button" '
-          + 'data-action="slot-detail" '
-          + 'data-member-name="' + escapeHtml(row.name) + '" '
-          + 'data-slot-label="' + escapeHtml('Ca ' + slotObj.id + ' (' + slotObj.label + ')') + '" '
-          + 'data-count="' + cell.count + '" '
-          + 'data-hours="' + cell.hours.toFixed(1) + '" '
-          + 'data-dates="' + escapeHtml(dateList.join(', ')) + '" '
-          + 'aria-label="' + escapeHtml(titleText) + '" '
-          + 'title="' + escapeHtml(titleText) + '">' + cellContent + '</td>';
+    for (var secIdx = 0; secIdx < sections.length; secIdx++) {
+      var sec = sections[secIdx];
+      var secSum = Scheduler.computeGroupFairnessSummary(sec.rows, activeSlots, state, isCumulative);
+      if (groupBy !== 'none') {
+        html += '<tr class="summary-section-header"><td colspan="' + totalCols + '">'
+          + '<div class="summary-section-header-inner">'
+          + '<span>' + escapeHtml(sec.title) + ' (' + sec.rows.length + ' người · Tính công bằng: ' + secSum.eligibleMemberCount + ' người khả dụng)</span>'
+          + '<span class="badge ' + (secSum.fairnessIndex >= 85 ? 'badge-ok' : 'badge-warn') + '">Công bằng nhóm: ' + secSum.fairnessIndex + '%</span>'
+          + '</div></td></tr>';
       }
 
-      html += '<td class="num-cell"><strong>' + row.actualShifts + '</strong> / ' + targetShifts.toFixed(1) + '</td>';
-      html += '<td class="num-cell"><strong>' + row.actualHours.toFixed(1) + 'h</strong> / ' + targetHours.toFixed(1) + 'h</td>';
-      html += '<td class="num-cell">' + formatDelta(row.deltaShifts, 1) + ' ca<br><span class="slot-cell-sub">' + formatDelta(row.deltaHours, 1) + 'h</span></td>';
-      html += '</tr>';
+      for (var i = 0; i < sec.rows.length; i++) {
+        var row = sec.rows[i];
+        var grp = Constants.GROUPS[row.group] || Constants.GROUPS.standard;
+        var rankObj = getRankInfo(row.rank);
+        var targetShifts = isCumulative ? row.totalTargetShifts : row.targetShifts;
+        var targetHours = isCumulative ? row.totalTargetHours : row.targetHours;
+        var activeDays = isCumulative ? row.totalActiveDays : row.activeDays;
+        var rowAllowed = Array.isArray(row.allowedSlotIds) ? row.allowedSlotIds : Scheduler.getMemberAllowedSlotIds(row.member, state);
+
+        html += '<tr>';
+        html += '<td class="sticky-col"><strong>' + escapeHtml(row.name) + '</strong>'
+          + (activeDays === 0 ? ' <span class="badge badge-warn">Nghỉ cả kỳ</span>' : '')
+          + '</td>';
+        html += '<td style="white-space:nowrap"><span class="badge ' + rankObj.badgeClass + '">' + escapeHtml(rankObj.shortLabel) + '</span> '
+          + '<span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
+
+        for (var si = 0; si < activeSlots.length; si++) {
+          var slotObj = activeSlots[si];
+          var cell = row.bySlot[slotObj.id];
+          var isSlotAllowed = rowAllowed.indexOf(slotObj.id) !== -1;
+
+          if (!isSlotAllowed && cell.count === 0) {
+            html += '<td class="slot-not-assigned-rank" title="' + escapeHtml(row.name) + ' không đảm nhiệm Ca ' + slotObj.id + '">—</td>';
+            continue;
+          }
+
+          var colStat = (groupBy !== 'none' ? secSum.slotStats[slotObj.id] : slotStats[slotObj.id]) || slotStats[slotObj.id];
+          var avgC = colStat ? colStat.avgCount : 0;
+
+          var heat = 'heat-0';
+          if (cell.count > 0) {
+            var diffRatio = avgC > 0 ? (cell.count - avgC) / Math.max(1, avgC) : 0;
+            if (diffRatio <= -0.25) heat = 'heat-1';
+            else if (diffRatio <= 0.25) heat = 'heat-2';
+            else if (diffRatio <= 0.6) heat = 'heat-3';
+            else heat = 'heat-4';
+          }
+
+          var dateList = isCumulative
+            ? cell.dates
+            : cell.days.map(function (d) { return State.pad2(d) + '/' + State.pad2(stats.month); });
+          var titleText = row.name + ' · Ca ' + slotObj.id + ' (' + slotObj.label + '): '
+            + cell.count + ' ca / ' + cell.hours.toFixed(1) + 'h'
+            + (dateList.length ? ' — Ngày: ' + dateList.join(', ') : '');
+
+          var cellContent = '';
+          if (metric === 'count') {
+            cellContent = '<span class="slot-cell-main">' + cell.count + '</span>';
+          } else if (metric === 'hours') {
+            cellContent = '<span class="slot-cell-main">' + cell.hours.toFixed(1) + 'h</span>';
+          } else {
+            cellContent = '<span class="slot-cell-main">' + cell.count + ' ca</span>'
+              + '<span class="slot-cell-sub">' + cell.hours.toFixed(1) + 'h</span>';
+          }
+
+          html += '<td class="num-cell slot-detail-cell ' + heat + '" tabindex="0" role="button" '
+            + 'data-action="slot-detail" '
+            + 'data-member-name="' + escapeHtml(row.name) + '" '
+            + 'data-slot-label="' + escapeHtml('Ca ' + slotObj.id + ' (' + slotObj.label + ')') + '" '
+            + 'data-count="' + cell.count + '" '
+            + 'data-hours="' + cell.hours.toFixed(1) + '" '
+            + 'data-dates="' + escapeHtml(dateList.join(', ')) + '" '
+            + 'aria-label="' + escapeHtml(titleText) + '" '
+            + 'title="' + escapeHtml(titleText) + '">' + cellContent + '</td>';
+        }
+
+        html += '<td class="num-cell"><strong>' + row.actualShifts + '</strong> / ' + targetShifts.toFixed(1) + '</td>';
+        html += '<td class="num-cell"><strong>' + row.actualHours.toFixed(1) + 'h</strong> / ' + targetHours.toFixed(1) + 'h</td>';
+        html += '<td class="num-cell">' + formatDelta(row.deltaShifts, 1) + ' ca<br><span class="slot-cell-sub">' + formatDelta(row.deltaHours, 1) + 'h</span></td>';
+        html += '</tr>';
+      }
+
+      if (groupBy !== 'none') {
+        html += '<tr class="summary-section-footer"><td class="sticky-col">TB / Min–Max nhóm</td><td>-</td>';
+        for (var sf = 0; sf < activeSlots.length; sf++) {
+          var sSt = secSum.slotStats[activeSlots[sf].id];
+          if (!sSt || sSt.eligibleCount === 0) {
+            html += '<td class="num-cell">—</td>';
+          } else {
+            html += '<td class="num-cell">TB ' + sSt.avgCount.toFixed(1) + '<br><span class="slot-cell-sub">' + sSt.minCount + '–' + sSt.maxCount + ' ca</span></td>';
+          }
+        }
+        html += '<td colspan="3" class="num-cell">Chỉ tính người khả dụng &amp; đảm nhiệm ca</td></tr>';
+      }
     }
 
     html += '</tbody><tfoot>';
-    html += '<tr><td class="sticky-col">TB / quân nhân</td><td>-</td>';
+    html += '<tr><td class="sticky-col">TB toàn đơn vị (người đảm nhiệm)</td><td>-</td>';
     for (var f1 = 0; f1 < activeSlots.length; f1++) {
       var st1 = slotStats[activeSlots[f1].id];
       html += '<td class="num-cell">' + st1.avgCount.toFixed(1) + ' ca<br><span class="slot-cell-sub">' + st1.avgHours.toFixed(1) + 'h</span></td>';
     }
-    html += '<td colspan="3" class="num-cell">Đối chiếu nhanh theo từng khung giờ</td></tr>';
+    html += '<td colspan="3" class="num-cell">Loại trừ người nghỉ trọn kỳ &amp; không đảm nhiệm ca</td></tr>';
 
-    html += '<tr><td class="sticky-col">Min – Max (người hoạt động)</td><td>-</td>';
+    html += '<tr><td class="sticky-col">Min – Max (người đảm nhiệm)</td><td>-</td>';
     for (var f2 = 0; f2 < activeSlots.length; f2++) {
       var st2 = slotStats[activeSlots[f2].id];
       html += '<td class="num-cell">' + st2.minCount + ' – ' + st2.maxCount + '</td>';
@@ -616,6 +918,8 @@
   function renderFairnessTable(ctx, stats) {
     var container = document.getElementById('fairness-table-container');
     if (!container) return;
+    var groupBy = (ctx.uiState && ctx.uiState.summaryGroupBy) || 'rank';
+    var sections = buildSummarySections(stats.members, groupBy, ctx.state);
 
     var html = '<table><thead><tr>'
       + '<th class="sticky-col">Quân nhân</th>'
@@ -632,32 +936,45 @@
       + '<th>Tổng giờ</th>'
       + '</tr></thead><tbody>';
 
-    for (var i = 0; i < stats.members.length; i++) {
-      var ms = stats.members[i];
-      if (ms.member && ms.member.status === 'deleted' && ms.actualShifts === 0) continue;
-      var grp = Constants.GROUPS[ms.group] || Constants.GROUPS.standard;
-      var pct = ms.targetShifts > 0 ? Math.min(100, Math.round((ms.actualShifts / ms.targetShifts) * 100)) : (ms.actualShifts === 0 ? 100 : 0);
+    for (var secIdx = 0; secIdx < sections.length; secIdx++) {
+      var sec = sections[secIdx];
+      var secSum = Scheduler.computeGroupFairnessSummary(sec.rows, stats.activeSlots, ctx.state, false);
+      if (groupBy !== 'none') {
+        html += '<tr class="summary-section-header"><td colspan="12">'
+          + '<div class="summary-section-header-inner">'
+          + '<span>' + escapeHtml(sec.title) + ' (' + sec.rows.length + ' người · Khả dụng: ' + secSum.eligibleMemberCount + ')</span>'
+          + '<span class="badge ' + (secSum.fairnessIndex >= 85 ? 'badge-ok' : 'badge-warn') + '">Công bằng nhóm: ' + secSum.fairnessIndex + '%</span>'
+          + '</div></td></tr>';
+      }
 
-      html += '<tr>';
-      html += '<td class="sticky-col"><strong>' + escapeHtml(ms.name) + '</strong></td>';
-      html += '<td><span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
-      html += '<td class="num-cell"><strong>' + ms.activeDays + '</strong>/' + ms.totalDaysInMonth + '</td>';
-      html += '<td class="num-cell">' + ms.leaveDays + 'P · ' + ms.dutyDays + 'CT</td>';
-      html += '<td class="num-cell">' + (ms.inactiveDays > 0 ? ms.inactiveDays + ' ngày' : '-') + '</td>';
-      html += '<td class="num-cell">' + ms.targetShifts.toFixed(2) + '</td>';
-      html += '<td class="num-cell"><strong>' + ms.actualShifts + '</strong></td>';
-      html += '<td class="num-cell">'
-        + '<div class="quota-bar-wrap" title="' + pct + '% định mức"><div class="quota-bar-fill" style="width:' + pct + '%"></div></div> '
-        + '<span>' + pct + '%</span>'
-        + '</td>';
-      html += '<td class="num-cell">' + formatDelta(ms.deltaShifts, 2) + '</td>';
-      html += '<td class="num-cell"><strong>' + ms.actualWeekend + '</strong>'
-        + '<span class="slot-cell-sub">(ĐM: ' + ms.targetWeekend.toFixed(1) + ')</span></td>';
-      html += '<td class="num-cell">' + ms.actualDay + ' / ' + ms.actualEvening + ' / <strong>' + ms.actualNight + '</strong>'
-        + '<span class="slot-cell-sub">(ĐM đêm: ' + ms.targetNight.toFixed(1) + ')</span></td>';
-      html += '<td class="num-cell"><strong>' + ms.actualHours.toFixed(1) + 'h</strong>'
-        + '<span class="slot-cell-sub">(ĐM: ' + ms.targetHours.toFixed(1) + 'h)</span></td>';
-      html += '</tr>';
+      for (var i = 0; i < sec.rows.length; i++) {
+        var ms = sec.rows[i];
+        var grp = Constants.GROUPS[ms.group] || Constants.GROUPS.standard;
+        var rankObj = getRankInfo(ms.rank);
+        var pct = ms.targetShifts > 0 ? Math.min(100, Math.round((ms.actualShifts / ms.targetShifts) * 100)) : (ms.actualShifts === 0 ? 100 : 0);
+
+        html += '<tr>';
+        html += '<td class="sticky-col"><strong>' + escapeHtml(ms.name) + '</strong></td>';
+        html += '<td style="white-space:nowrap"><span class="badge ' + rankObj.badgeClass + '">' + escapeHtml(rankObj.shortLabel) + '</span> '
+          + '<span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span></td>';
+        html += '<td class="num-cell"><strong>' + ms.activeDays + '</strong>/' + ms.totalDaysInMonth + '</td>';
+        html += '<td class="num-cell">' + ms.leaveDays + 'P · ' + ms.dutyDays + 'CT</td>';
+        html += '<td class="num-cell">' + (ms.inactiveDays > 0 ? ms.inactiveDays + ' ngày' : '-') + '</td>';
+        html += '<td class="num-cell">' + ms.targetShifts.toFixed(2) + '</td>';
+        html += '<td class="num-cell"><strong>' + ms.actualShifts + '</strong></td>';
+        html += '<td class="num-cell">'
+          + '<div class="quota-bar-wrap" title="' + pct + '% định mức"><div class="quota-bar-fill" style="width:' + pct + '%"></div></div> '
+          + '<span>' + pct + '%</span>'
+          + '</td>';
+        html += '<td class="num-cell">' + formatDelta(ms.deltaShifts, 2) + '</td>';
+        html += '<td class="num-cell"><strong>' + ms.actualWeekend + '</strong>'
+          + '<span class="slot-cell-sub">(ĐM: ' + ms.targetWeekend.toFixed(1) + ')</span></td>';
+        html += '<td class="num-cell">' + ms.actualDay + ' / ' + ms.actualEvening + ' / <strong>' + ms.actualNight + '</strong>'
+          + '<span class="slot-cell-sub">(ĐM đêm: ' + ms.targetNight.toFixed(1) + ')</span></td>';
+        html += '<td class="num-cell"><strong>' + ms.actualHours.toFixed(1) + 'h</strong>'
+          + '<span class="slot-cell-sub">(ĐM: ' + ms.targetHours.toFixed(1) + 'h)</span></td>';
+        html += '</tr>';
+      }
     }
 
     html += '</tbody></table>';
@@ -1327,6 +1644,7 @@
     renderHeaderControls(ctx);
     renderKpis(ctx, stats);
     renderScheduleMatrix(ctx, stats);
+    renderMemberSummaryCard(ctx, stats);
     renderSlotComparison(ctx, stats);
     renderFairnessTable(ctx, stats);
     renderPersonnelPanel(ctx, stats);
@@ -1378,16 +1696,33 @@
         ? 'Miễn trực <strong>' + (day % 2 === 0 ? 'Khu GĐ ngày chẵn' : 'Khu GĐ ngày lẻ') + '</strong> (nghỉ từ Ca 5 đến hết 06:00 sáng hôm sau).'
         : 'Ca ban ngày (Ca 1–Ca 4) — chỉ miễn Khu GĐ từ Ca 5–Ca 11; Sĩ quan chỉ trực Ca 7–Ca 11.')
       + '</span></div>';
+    var nowModal = new Date();
+    var modalTodayISO = State.formatDateISO(nowModal.getFullYear(), nowModal.getMonth() + 1, nowModal.getDate());
+    var holderAudit = holder
+      ? Scheduler.auditScheduleCell({
+        state: state,
+        member: holder,
+        day: day,
+        slot: slot,
+        year: year,
+        month: month,
+        todayISO: modalTodayISO
+      })
+      : { hasConflict: false, conflicts: [] };
+
     if (holder) {
       var grp = Constants.GROUPS[holder.group] || Constants.GROUPS.standard;
       var hRank = getRankInfo(holder.rank);
-      html += '<div class="alert-box ' + (markUrgent ? 'alert-warn' : 'alert-info') + '">'
+      html += '<div class="alert-box ' + (holderAudit.hasConflict ? 'alert-danger' : (markUrgent ? 'alert-warn' : 'alert-info')) + '">'
         + '<div><strong>Người đang phân công:</strong> ' + escapeHtml(holder.name)
         + ' <span class="badge ' + hRank.badgeClass + '">' + escapeHtml(hRank.shortLabel) + '</span>'
         + ' <span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span>'
         + (ent.locked ? ' <span class="badge badge-ok">Đã khóa tay</span>' : '')
         + (ent.forced ? ' <span class="badge badge-danger">Ghi đè quản trị</span>' : '')
         + '</div>'
+        + (holderAudit.hasConflict
+          ? '<div style="margin-top:4px"><strong>Cảnh báo xung đột:</strong> ' + escapeHtml(holderAudit.conflicts.map(function (cf) { return cf.label; }).join('; ')) + '.</div>'
+          : '')
         + (markUrgent ? '<div style="margin-top:4px">Đang chọn chế độ <strong>Báo bận đột xuất</strong>. Chọn ứng viên bên dưới để thay thế ngay hoặc bấm cân đối các ca sau.</div>' : '')
         + '</div>';
     } else {
@@ -1404,11 +1739,27 @@
     html += '<button type="button" class="btn btn-sm btn-accent" data-action="modal-rebalance-after" data-from-day="' + (day + 1) + '">Cân đối từ ngày ' + (day + 1) + '</button>';
     html += '</div></div>';
 
+    // SECTION 1: GỢI Ý ỨNG VIÊN ĐỦ ĐIỀU KIỆN
     html += '<div class="modal-section">';
-    html += '<h4>Ứng viên đủ điều kiện (' + rec.eligible.length + ' người)</h4>';
+    html += '<h4>1. Gợi ý đủ điều kiện (' + rec.eligible.length + ' người)</h4>';
     if (rec.eligible.length === 0) {
-      html += '<div class="alert-box alert-danger">Không có quân nhân nào đáp ứng toàn bộ ràng buộc cứng cho ca này. Bạn có thể chọn ghi đè quản trị ở danh sách không đủ điều kiện bên dưới nếu thật sự cần thiết.</div>';
+      html += '<div class="alert-box alert-danger">Không có quân nhân nào đáp ứng toàn bộ ràng buộc cứng cho ca này. Bạn có thể chọn ở danh sách bên dưới nếu thật sự cần thiết.</div>';
     } else {
+      var eligRankCounts = { officer: 0, nco: 0, soldier: 0 };
+      for (var rc = 0; rc < rec.eligible.length; rc++) {
+        var rKeyElig = getRankInfo(rec.eligible[rc].member.rank).id;
+        eligRankCounts[rKeyElig] = (eligRankCounts[rKeyElig] || 0) + 1;
+      }
+      var distinctRanks = (eligRankCounts.officer > 0 ? 1 : 0) + (eligRankCounts.nco > 0 ? 1 : 0) + (eligRankCounts.soldier > 0 ? 1 : 0);
+      if (distinctRanks >= 2) {
+        html += '<div class="modal-rank-filter" role="group" aria-label="Lọc nhanh theo đối tượng">'
+          + '<button type="button" class="btn btn-sm btn-primary" data-action="modal-filter-rank" data-rank="all">Tất cả (' + rec.eligible.length + ')</button>'
+          + (eligRankCounts.officer > 0 ? '<button type="button" class="btn btn-sm btn-outline" data-action="modal-filter-rank" data-rank="officer">SQ (' + eligRankCounts.officer + ')</button>' : '')
+          + (eligRankCounts.nco > 0 ? '<button type="button" class="btn btn-sm btn-outline" data-action="modal-filter-rank" data-rank="nco">QNCN (' + eligRankCounts.nco + ')</button>' : '')
+          + (eligRankCounts.soldier > 0 ? '<button type="button" class="btn btn-sm btn-outline" data-action="modal-filter-rank" data-rank="soldier">CS (' + eligRankCounts.soldier + ')</button>' : '')
+          + '</div>';
+      }
+
       html += '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
         + '<th>Tên</th>'
         + '<th>Nhóm</th>'
@@ -1421,7 +1772,7 @@
         var cGrp = Constants.GROUPS[c.member.group] || Constants.GROUPS.standard;
         var cRank = getRankInfo(c.member.rank);
         var reasonId = 'cand-reason-elig-' + i;
-        html += '<tr class="candidate-row' + (i === 0 ? ' top-pick' : '') + '">'
+        html += '<tr class="candidate-row' + (i === 0 ? ' top-pick' : '') + '" data-candidate-rank="' + escapeHtml(cRank.id) + '" data-detail-id="' + reasonId + '">'
           + '<td class="candidate-name-cell"><span class="candidate-rank-num">#' + (i + 1) + '</span>'
           + '<button type="button" class="btn-candidate-name" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(c.member.id) + '" data-forced="0" title="Bấm vào tên để phân công ngay">'
           + escapeHtml(c.member.name) + '</button>'
@@ -1438,15 +1789,31 @@
           + '  <button type="button" class="btn btn-sm btn-primary" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(c.member.id) + '" data-forced="0">Phân công</button>'
           + '</td>'
           + '</tr>'
-          + '<tr id="' + reasonId + '" class="candidate-detail-row hidden"><td colspan="5">' + escapeHtml(c.rationale) + '</td></tr>';
+          + '<tr id="' + reasonId + '" class="candidate-detail-row hidden" data-detail-for-rank="' + escapeHtml(cRank.id) + '"><td colspan="5">' + escapeHtml(c.rationale) + '</td></tr>';
       }
       html += '</tbody></table></div>';
     }
     html += '</div>';
 
+    function renderDetailItemsHtml(itemObj) {
+      if (Array.isArray(itemObj.detailItems) && itemObj.detailItems.length > 0) {
+        var out = '<ul class="candidate-detail-list">';
+        for (var dIdx = 0; dIdx < itemObj.detailItems.length; dIdx++) {
+          var dl = itemObj.detailItems[dIdx];
+          var liCls = dl.kind === 'hard' ? 'detail-hard' : (dl.kind === 'soft' ? 'detail-soft' : 'detail-info');
+          var prefix = dl.kind === 'hard' ? 'Vi phạm: ' : (dl.kind === 'soft' ? 'Lưu ý: ' : '');
+          out += '<li class="' + liCls + '">' + escapeHtml(prefix + dl.text) + '</li>';
+        }
+        out += '</ul>';
+        return out;
+      }
+      return escapeHtml(itemObj.rationale || '');
+    }
+
+    // SECTION 2: KHÔNG ĐỦ ĐIỀU KIỆN (CÓ ĐẢM NHIỆM CA NÀY NHƯNG ĐANG VƯỚNG ĐIỀU KIỆN)
     if (rec.ineligible.length > 0) {
       html += '<div class="modal-section">'
-        + '<h4>Không đề xuất / Không đủ điều kiện (' + rec.ineligible.length + ' người)</h4>'
+        + '<h4>2. Không đủ điều kiện (' + rec.ineligible.length + ' người)</h4>'
         + '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
         + '<th>Tên</th>'
         + '<th>Nhóm</th>'
@@ -1478,7 +1845,44 @@
             : '<span class="badge badge-std">Đang giữ ca</span>')
           + '</td>'
           + '</tr>'
-          + '<tr id="' + inelReasonId + '" class="candidate-detail-row ' + (isSoftDemoted ? 'is-soft-warn' : 'is-ineligible') + ' hidden"><td colspan="4">' + escapeHtml(inel.rationale) + '</td></tr>';
+          + '<tr id="' + inelReasonId + '" class="candidate-detail-row ' + (isSoftDemoted ? 'is-soft-warn' : 'is-ineligible') + ' hidden"><td colspan="4">' + renderDetailItemsHtml(inel) + '</td></tr>';
+      }
+      html += '</tbody></table></div></div>';
+    }
+
+    // SECTION 3: KHÔNG ĐẢM NHIỆM (MÀU XÁM DƯỚI CÙNG — VẪN CHO GHI ĐÈ KHI BẤT KHẢ KHÁNG)
+    var notAssignedList = rec.notAssigned || [];
+    if (notAssignedList.length > 0) {
+      html += '<div class="modal-section">'
+        + '<h4 style="color:var(--text-muted)">3. Không đảm nhiệm (' + notAssignedList.length + ' người)</h4>'
+        + '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
+        + '<th>Tên</th>'
+        + '<th>Nhóm</th>'
+        + '<th>Lý do</th>'
+        + '<th style="text-align:right">Thao tác</th>'
+        + '</tr></thead><tbody>';
+      for (var na = 0; na < notAssignedList.length; na++) {
+        var naItem = notAssignedList[na];
+        var naGrp = Constants.GROUPS[naItem.member.group] || Constants.GROUPS.standard;
+        var naRank = getRankInfo(naItem.member.rank);
+        var naCanForce = !(holder && naItem.member.id === holder.id);
+        var naReasonId = 'cand-reason-na-' + na;
+        html += '<tr class="candidate-row candidate-row-not-assigned">'
+          + '<td class="candidate-name-cell"><strong>' + escapeHtml(naItem.member.name) + '</strong></td>'
+          + '<td class="candidate-group-cell"><span class="badge ' + naRank.badgeClass + '">' + escapeHtml(naRank.shortLabel) + '</span>'
+          + '<span class="badge ' + naGrp.badgeClass + '">' + naGrp.shortLabel + '</span></td>'
+          + '<td class="candidate-reason-cell">'
+          + '  <button type="button" class="btn-reason-toggle" data-action="toggle-candidate-reason" data-target-id="' + naReasonId + '" aria-expanded="false" aria-controls="' + naReasonId + '">'
+          + '    <span>' + escapeHtml(naItem.shortReason || 'Không đảm nhiệm') + '</span><span class="reason-chevron" aria-hidden="true">▾</span>'
+          + '  </button>'
+          + '</td>'
+          + '<td class="candidate-action-cell">'
+          + (naCanForce
+            ? '<button type="button" class="btn btn-sm btn-outline" data-action="modal-assign-member" data-day="' + day + '" data-slot-id="' + slotId + '" data-member-id="' + escapeHtml(naItem.member.id) + '" data-forced="1">Ghi đè</button>'
+            : '<span class="badge badge-std">Đang giữ ca</span>')
+          + '</td>'
+          + '</tr>'
+          + '<tr id="' + naReasonId + '" class="candidate-detail-row hidden"><td colspan="4">' + renderDetailItemsHtml(naItem) + '</td></tr>';
       }
       html += '</tbody></table></div></div>';
     }

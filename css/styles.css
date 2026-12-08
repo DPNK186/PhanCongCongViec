@@ -828,6 +828,141 @@ tfoot td.sticky-col {
   box-shadow: inset 0 0 0 2px var(--danger);
 }
 
+.shift-cell.has-conflict-absence {
+  box-shadow: inset 0 0 0 2px var(--danger);
+  background: var(--danger-soft);
+}
+
+.shift-cell.has-conflict-slot {
+  box-shadow: inset 0 0 0 2px var(--warning);
+  background: var(--warning-soft);
+}
+
+.cell-conflict-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.cell-conflict-tag.is-danger {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.cell-conflict-tag.is-warn {
+  background: var(--warning);
+  color: #ffffff;
+}
+
+/* SUMMARY SECTION HEADERS & FOOTERS (100% OPAQUE SOLID FOR STICKY COMPATIBILITY) */
+.summary-section-header td {
+  background-color: var(--surface-alt);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-top: 2px solid var(--border-strong);
+}
+
+.summary-section-header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.summary-section-footer td {
+  background-color: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.summary-section-footer td.sticky-col {
+  background-color: var(--surface-alt);
+}
+
+.slot-not-assigned-rank {
+  background-color: var(--surface-alt) !important;
+  color: var(--text-soft) !important;
+  text-align: center;
+  cursor: default !important;
+}
+
+/* INDIVIDUAL MEMBER SUMMARY CARD */
+.member-summary-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.member-summary-kpi {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.member-summary-kpi-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.member-summary-kpi-val {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.member-summary-kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-rank-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.candidate-row-not-assigned td {
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+
+.candidate-detail-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.candidate-detail-list li.detail-hard {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.candidate-detail-list li.detail-soft {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.candidate-detail-list li.detail-info {
+  color: var(--text-muted);
+}
+
 .cell-top {
   display: flex;
   align-items: center;

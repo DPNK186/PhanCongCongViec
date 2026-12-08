@@ -26,6 +26,8 @@
     swapSourceCell: null,
     slotScope: 'month',
     slotMetric: 'both',
+    summaryGroupBy: 'rank',
+    summaryMemberId: '',
     absFilterMemberId: '',
     batchEditMode: false,
     batchDrafts: {},
@@ -420,9 +422,29 @@
       });
     }
 
-    // Tab 2 Scope & Metric toggles + per-slot cell detail modal
+    // Tab 2 Scope, Metric, GroupBy & Individual Member Summary
+    var summaryGroupByEl = document.getElementById('select-summary-group-by');
+    if (summaryGroupByEl) {
+      summaryGroupByEl.addEventListener('change', function (e) {
+        uiState.summaryGroupBy = e.target.value || 'rank';
+        refreshUI();
+      });
+    }
+    var summaryMemberEl = document.getElementById('select-summary-member');
+    if (summaryMemberEl) {
+      summaryMemberEl.addEventListener('change', function (e) {
+        uiState.summaryMemberId = e.target.value || '';
+        refreshUI();
+      });
+    }
+
     var fairnessPanelEl = document.getElementById('panel-fairness');
     fairnessPanelEl.addEventListener('click', function (e) {
+      if (e.target.closest('[data-action="clear-summary-member"]')) {
+        uiState.summaryMemberId = '';
+        refreshUI();
+        return;
+      }
       var scopeBtn = e.target.closest('[data-slot-scope]');
       if (scopeBtn) {
         uiState.slotScope = scopeBtn.getAttribute('data-slot-scope');
@@ -1305,6 +1327,34 @@
 
       if (action === 'modal-close') {
         UI.closeModal();
+        return;
+      }
+
+      if (action === 'modal-filter-rank') {
+        var targetRank = btn.getAttribute('data-rank') || 'all';
+        var filterGroup = btn.closest('.modal-rank-filter');
+        if (filterGroup) {
+          var filterBtns = filterGroup.querySelectorAll('[data-action="modal-filter-rank"]');
+          for (var fb = 0; fb < filterBtns.length; fb++) {
+            var isAct = filterBtns[fb].getAttribute('data-rank') === targetRank;
+            filterBtns[fb].classList.toggle('btn-primary', isAct);
+            filterBtns[fb].classList.toggle('btn-outline', !isAct);
+          }
+        }
+        var modalBodyEl = document.getElementById('modal-body');
+        if (modalBodyEl) {
+          var rows = modalBodyEl.querySelectorAll('tr[data-candidate-rank]');
+          for (var rr = 0; rr < rows.length; rr++) {
+            var rRank = rows[rr].getAttribute('data-candidate-rank');
+            var show = targetRank === 'all' || rRank === targetRank;
+            rows[rr].classList.toggle('hidden', !show);
+            var detId = rows[rr].getAttribute('data-detail-id');
+            if (!show && detId) {
+              var detEl = document.getElementById(detId);
+              if (detEl) detEl.classList.add('hidden');
+            }
+          }
+        }
         return;
       }
 

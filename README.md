@@ -1,10 +1,16 @@
-# Lịch Gác (v1.6.1 · ĐPNE03)
+# Lịch Gác (v1.7.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.6.1)
+## 1. Tính năng nổi bật (v1.7.0)
+
+- **Cảnh báo xung đột trực tiếp, Tổng hợp theo Section & Cá nhân so sánh tháng trước (v1.7.0):**
+  - **Tự cảnh báo trên Ma trận Lịch gác:** Tự động nổi viền cảnh báo khi ca đã phân bị trùng lịch Nghỉ phép/Công tác (cả ngày đã qua lẫn tương lai) hoặc không nằm trong ca đảm nhiệm mới (tính từ ngày hôm nay trở đi, không cảnh báo ngày đã qua), kèm banner tóm tắt xung đột.
+  - **Tab `2. Tổng hợp` nâng cấp toàn diện:** Chia Section theo dropdown (*Đối tượng SQ / QNCN / CS* mặc định, *Nhóm Khu GĐ*, *Tập ca đảm nhiệm*, *Tất cả*) với chỉ số công bằng và `TB / Min–Max` riêng từng nhóm (loại bỏ hoàn toàn người nghỉ trọn kỳ và người không đảm nhiệm ca); bổ sung chế độ **Xem tổng hợp cá nhân** cho 1 quân nhân kèm **so sánh chênh lệch trực tiếp với tháng liền trước**.
+  - **Modal phân công 3 Section & Điểm ưu tiên chuẩn hóa:** Tách rõ *1. Gợi ý đủ điều kiện* (chuẩn hóa theo `% hoàn thành định mức`, không thiên vị SQ ít ca, có thanh lọc nhanh `Tất cả / SQ / QNCN / CS`), *2. Không đủ điều kiện*, và *3. Không đảm nhiệm* (màu xám dưới cùng vẫn cho bấm **Ghi đè** khi bất khả kháng); bấm **Chi tiết** hiển thị đầy đủ mọi vi phạm cứng, mọi cảnh báo mềm và tải trực hiện tại.
+  - **Danh sách mẫu 13 người chuẩn & Công cụ `deploy.cmd`:** 3 Sĩ quan (1 GĐ Chẵn, 1 GĐ Lẻ, 1 TC), 5 QNCN (2 GĐ Chẵn, 2 GĐ Lẻ, 1 TC), 5 Chiến sĩ (toàn bộ Tiêu chuẩn); bổ sung `deploy.cmd` tăng version chuẩn SemVer & tự kiểm thử trước khi `git push`.
 
 - **Chọn người nhanh 1 chạm & Nhắc trùng ca ngày liền kề (v1.6.0–v1.6.1):**
   - Tại Menu `1. Lịch gác`, hộp thoại chọn người hiển thị dạng bảng gọn **1 hàng/quân nhân** (`Tên`, `Nhóm`, `Điểm ưu tiên`, nút pill mở `Lý do` gọn 2–3 từ, nút `Phân công`); **bấm trực tiếp vào tên** ứng viên hợp lệ là phân công ngay; danh sách **Không đề xuất / Không đủ điều kiện** luôn hiển thị sẵn ở 1 section riêng bên dưới.

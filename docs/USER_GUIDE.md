@@ -24,7 +24,8 @@
 - **Đổi ca trực tiếp:** Bật **Đổi ca (2 click)**, bấm ca thứ nhất, rồi bấm ca thứ hai để kiểm tra quy định và xác nhận.
 
 ### Bước 3: Đối chiếu công bằng (`2. Tổng hợp`)
-- Xem bảng **Tổng hợp ca theo khung giờ và quân nhân** theo **Tháng hiện tại** hoặc **Tích lũy các tháng**.
+- Dùng dropdown **Phân nhóm** để xem theo **Đối tượng (SQ / QNCN / CS)** *(mặc định)*, **Nhóm Khu GĐ**, **Ca đảm nhiệm** hoặc **Tất cả**, với chỉ số công bằng và `TB / Min–Max` riêng cho từng nhóm (tự loại bỏ người nghỉ trọn kỳ và người không đảm nhiệm ca).
+- Dùng dropdown **Xem cá nhân** để xem thẻ tổng hợp riêng cho **1 quân nhân cụ thể** kèm **so sánh chênh lệch trực tiếp với tháng liền trước**.
 - Bấm hoặc chạm trực tiếp vào từng ô trong bảng (trên cả điện thoại và máy tính) để mở hộp thoại xem danh sách ngày đã trực khung giờ đó.
 - Mỗi bảng có nút **Xuất CSV** riêng ở góc trên bên phải.
 

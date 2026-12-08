@@ -14,9 +14,9 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.6.1';
+  var APP_VERSION = '1.7.0';
   var APP_AUTHOR = 'ĐPNE03';
-  var APP_RELEASE_DATE = '2026-12-07';
+  var APP_RELEASE_DATE = '2026-12-08';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
 
   var STORAGE_KEY = 'guard_scheduler_state_v2';
@@ -110,22 +110,24 @@
   };
 
   /**
-   * Danh sách mặc định 13 quân nhân (4 GĐ chẵn, 5 GĐ lẻ, 4 Tiêu chuẩn).
-   * Có thể thêm, sửa, xóa hoặc đặt ngày bắt đầu / kết thúc gác bất kỳ.
+   * Danh sách mặc định 13 quân nhân:
+   * - 3 Sĩ quan (1 GĐ chẵn, 1 GĐ lẻ, 1 Tiêu chuẩn) — chỉ đảm nhiệm Ca 7–Ca 11
+   * - 5 QNCN (2 GĐ chẵn, 2 GĐ lẻ, 1 Tiêu chuẩn) — đảm nhiệm đủ 11 ca
+   * - 5 Chiến sĩ (toàn bộ Tiêu chuẩn) — đảm nhiệm đủ 11 ca
    */
   var DEFAULT_PERSONNEL = [
-    { id: 'p01', name: 'Nguyễn Văn An',   group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p02', name: 'Trần Minh Bình',  group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p03', name: 'Lê Hoàng Cường',  group: 'family_even', rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p04', name: 'Phạm Quốc Dũng',  group: 'family_even', rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p01', name: 'Nguyễn Văn An',   group: 'family_even', rank: 'officer', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p02', name: 'Trần Minh Bình',  group: 'family_odd',  rank: 'officer', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p03', name: 'Lê Hoàng Cường',  group: 'standard',    rank: 'officer', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
 
-    { id: 'p05', name: 'Hoàng Đức Em',    group: 'family_odd',  rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p04', name: 'Phạm Quốc Dũng',  group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p05', name: 'Hoàng Đức Em',    group: 'family_even', rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
     { id: 'p06', name: 'Vũ Thanh Phong',  group: 'family_odd',  rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p07', name: 'Đặng Xuân Giang', group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p08', name: 'Bùi Tuấn Hải',    group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
-    { id: 'p09', name: 'Đỗ Quang Huy',    group: 'family_odd',  rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p07', name: 'Đặng Xuân Giang', group: 'family_odd',  rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p08', name: 'Bùi Tuấn Hải',    group: 'standard',    rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
 
-    { id: 'p10', name: 'Ngô Văn Khánh',   group: 'standard',    rank: 'nco',     allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p09', name: 'Đỗ Quang Huy',    group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
+    { id: 'p10', name: 'Ngô Văn Khánh',   group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
     { id: 'p11', name: 'Dương Minh Long', group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
     { id: 'p12', name: 'Lý Thành Nam',    group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' },
     { id: 'p13', name: 'Trịnh Văn Quân',  group: 'standard',    rank: 'soldier', allowedSlotIds: null, dutyStartDate: '', dutyEndDate: '', note: '' }

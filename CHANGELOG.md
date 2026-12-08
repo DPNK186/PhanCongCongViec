@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0] - 2026-12-08
+
+### Cảnh báo xung đột trực tiếp, Tổng hợp theo Section & Cá nhân, Modal 3 Section & Công cụ Deploy
+- **Cảnh báo tự động trên Ma trận Lịch gác (`js/scheduler.js`, `js/ui.js`, `css/styles.css`):** Bổ sung `auditScheduleCell` tự rà soát các ca đã xếp: cảnh báo đỏ nếu trùng lịch Nghỉ phép/Công tác (**cả ngày đã qua lẫn tương lai**), cảnh báo cam nếu ngoài ca đảm nhiệm (**chỉ từ ngày hôm nay trở đi**, không báo nhiễu ngày đã qua), kèm banner tóm tắt phía trên bảng và thông báo ngay đầu hộp thoại chi tiết ca.
+- **Tab `2. Tổng hợp` chia Section & Xem cá nhân so sánh tháng trước (`index.html`, `js/scheduler.js`, `js/ui.js`, `js/app.js`):**
+  - Thêm dropdown **Phân nhóm** (*Theo đối tượng SQ / QNCN / CS* mặc định, *Theo nhóm Khu GĐ*, *Theo ca đảm nhiệm*, *Tất cả*) với chỉ số công bằng & `TB / Min–Max` riêng cho từng nhóm; ô không đảm nhiệm hiển thị `—` xám trung tính.
+  - Tính toán `slotStats` và `fairnessIndex` loại trừ hoàn toàn quân nhân nghỉ trọn kỳ (phép/công tác/inactive) và quân nhân không đảm nhiệm ca đó.
+  - Thêm dropdown **Xem cá nhân** hiển thị thẻ tổng hợp riêng cho 1 quân nhân (số ca, % định mức, tổng giờ, cuối tuần T7/CN, Ngày/Chiều-Tối/Đêm và chi tiết từng ca) kèm **so sánh chênh lệch trực tiếp với tháng liền trước**.
+- **Modal Phân công 3 Section, Điểm ưu tiên chuẩn hóa & Chi tiết đầy đủ (`js/advisory.js`, `js/ui.js`, `js/app.js`):**
+  - Chuẩn hóa điểm ưu tiên theo **tỷ lệ `% hoàn thành định mức`** và giới hạn `restBonus` tối đa `+6` để so sánh công bằng giữa SQ và QNCN/CS; bổ sung thanh lọc nhanh `Tất cả / SQ / QNCN / CS` ngay trong Modal.
+  - Tách 3 section độc lập: **1. Gợi ý đủ điều kiện**, **2. Không đủ điều kiện**, **3. Không đảm nhiệm** (màu xám dưới cùng, vẫn cho phép bấm **Ghi đè** khi bất khả kháng).
+  - Bấm **Chi tiết** ở Section 2 & 3 liệt kê đầy đủ toàn bộ vi phạm ràng buộc cứng, toàn bộ cảnh báo mềm kèm theo và tải trực / khoảng nghỉ hiện tại.
+- **Danh sách mẫu 13 quân nhân chuẩn & Công cụ `deploy.cmd` (`js/constants.js`, `deploy.cmd`, `scripts/deploy.js`):** Chuẩn hóa 13 người mẫu gồm 3 SQ (1 GĐ Chẵn, 1 GĐ Lẻ, 1 TC), 5 QNCN (2 GĐ Chẵn, 2 GĐ Lẻ, 1 TC) và 5 Chiến sĩ (toàn bộ Tiêu chuẩn); bổ sung `deploy.cmd` tự kiểm tra tăng tiến SemVer, đồng bộ version, chạy kiểm thử và `git push`. Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.7.0` và `tests/verify.js` lên **41/41 PASS**.
+
 ## [1.6.1] - 2026-12-07
 
 ### Tối ưu thao tác phân công nhanh & Nhắc trùng ca ngày liền kề
