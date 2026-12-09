@@ -235,6 +235,8 @@
       case 'group_slot_restricted': return 'Nhóm không gác Ca ' + (slot ? slot.id : '');
       case 'slot_not_allowed': return 'Không gác Ca ' + (slot ? slot.id : '');
       case 'overlap': return 'Trùng giờ';
+      case 'back_to_back': return '2 ca liền kề';
+      case 'max_daily_shifts': return 'Đủ 2 ca/ngày';
       case 'min_rest_gap': return 'Nghỉ < ' + minRestHours + 'h';
       case 'leave': return 'Nghỉ phép';
       case 'duty': return 'Công tác';

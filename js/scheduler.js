@@ -440,8 +440,20 @@
       });
     }
 
+    if (sameDayCount >= 2) {
+      hardViolations.push({
+        code: 'max_daily_shifts',
+        label: 'Đã trực đủ tối đa 2 ca trong ngày'
+      });
+    }
+
     var minRestMin = minRestHours * 60;
-    if (!hasOverlap && minGapMinutes < minRestMin) {
+    if (!hasOverlap && minGapMinutes === 0) {
+      hardViolations.push({
+        code: 'back_to_back',
+        label: 'Hai ca nối đuôi liên tiếp (0h nghỉ)'
+      });
+    } else if (!hasOverlap && minGapMinutes < minRestMin) {
       hardViolations.push({
         code: 'min_rest_gap',
         label: 'Khoảng nghỉ chưa đủ ' + minRestHours + 'h (chỉ có ' + (minGapMinutes / 60).toFixed(1) + 'h)'
@@ -1019,14 +1031,14 @@
     };
   }
 
-  var W_TOTAL     = 28;
-  var W_MAX       = 16;
+  var W_TOTAL     = 36;
+  var W_MAX       = 20;
   var W_HOURS     = 8;
   var W_NIGHT     = 20;
   var W_EVE       = 10;
   var W_DAY       = 8;
-  var W_SLOT      = 26;
-  var W_SLOT_BAND = 140;
+  var W_SLOT      = 28;
+  var W_SLOT_BAND = 190;
   var W_SLOT_ZERO = 90;
   var W_WEEKEND   = 22;
 
@@ -1083,19 +1095,20 @@
       if (!daysBySlot[curItem.slot.id]) daysBySlot[curItem.slot.id] = [];
       daysBySlot[curItem.slot.id].push(curItem.day);
 
-      if (curItem.relaxedRest) cost += 250;
+      if (curItem.relaxedRest) cost += 400;
       if (i > 0) {
         var prev = list[i - 1];
         var curr = curItem;
         if (prev.day === curr.day) {
-          cost += 120;
+          cost += 95;
         }
         if (prev.slot.category === 'night' && curr.slot.category === 'night' && curr.day - prev.day === 1) {
           cost += 32;
         }
         var gap = getGapMinutes(prev.day, prev.slot, curr.day, curr.slot);
-        if (gap < 480) cost += 18;
-        else if (gap < 720) cost += 5;
+        if (gap === 0) cost += 450;
+        else if (gap < 480) cost += 16;
+        else if (gap < 720) cost += 4;
       }
     }
 
@@ -1317,10 +1330,10 @@
     var mutableCells = [];
     var warnings = [];
 
+    // Cắt tuần tự theo đúng thứ tự Ca 1 -> Ca 11 trong từng ngày (từ fromDay đến hết tháng)
     var orderedSlots = activeSlots.slice().sort(function (a, b) {
-      var rank = { evening: 0, night: 1, day: 2 };
-      if (rank[a.category] !== rank[b.category]) return rank[a.category] - rank[b.category];
-      return a.startMin - b.startMin;
+      if (a.startMin !== b.startMin) return a.startMin - b.startMin;
+      return a.id - b.id;
     });
 
     for (var day = 1; day <= daysInMonth; day++) {
@@ -1391,31 +1404,43 @@
         });
         if (check.hardViolations.length > 0) continue;
 
-        // Chấm điểm Greedy theo tiến độ ngày hiện tại để trải đều cả tháng, không dồn đầu tháng
+        // Chấm điểm tuần tự theo tiến độ ngày hiện tại (từng ca từng ngày, rà soát đủ quy tắc)
         var expTotal = tr.targetShifts * dayProgress;
         var expSlot = (tr.targetBySlot[cell.slot.id] || 0) * dayProgress;
+        var expCat = (cell.slot.category === 'night'
+          ? tr.targetNight
+          : (cell.slot.category === 'evening' ? tr.targetEvening : tr.targetDay)) * dayProgress;
+        var actCat = cell.slot.category === 'night'
+          ? tr.actualNight
+          : (cell.slot.category === 'evening' ? tr.actualEvening : tr.actualDay);
         var dTotalAfter = (tr.actualShifts + 1) - expTotal;
         var dSlotAfter = ((tr.slotCounts[cell.slot.id] || 0) + 1) - expSlot;
+        var dCatAfter = (actCat + 1) - expCat;
         var delta = W_TOTAL * dTotalAfter * dTotalAfter
           + W_SLOT * dSlotAfter * dSlotAfter
+          + 14 * dCatAfter * dCatAfter
           + (tr.actualShifts + 1 - tr.targetShifts) * 4;
+        if (cell.isWeekend) {
+          var dWkAfter = (tr.actualWeekend + 1) - tr.targetWeekend * dayProgress;
+          delta += W_WEEKEND * dWkAfter * dWkAfter;
+        }
 
         var curShifts = getTrackerAllShiftsForCheck(tr);
         for (var gs = 0; gs < curShifts.length; gs++) {
           var exS = curShifts[gs];
-          if (exS.day === cell.day) delta += 140;
+          if (exS.day === cell.day) delta += 180;
           if (cell.slot.category === 'night' && exS.slot.category === 'night' && Math.abs(exS.day - cell.day) === 1) {
-            delta += 36;
+            delta += 40;
           }
           if (exS.slot.id === cell.slot.id) {
             var dd = Math.abs(exS.day - cell.day);
-            if (dd === 1) delta += 220;
-            else if (dd === 2) delta += 75;
-            else if (dd === 3) delta += 42;
-            else if (dd <= 6) delta += 24;
+            if (dd === 1) delta += 260;
+            else if (dd === 2) delta += 80;
+            else if (dd === 3) delta += 45;
+            else if (dd <= 6) delta += 25;
           }
           var gGap = getGapMinutes(exS.day, exS.slot, cell.day, cell.slot);
-          if (gGap >= 0 && gGap < 480) delta += 18;
+          if (gGap >= 0 && gGap < 480) delta += 24;
         }
 
         if (delta < bestDelta) {
@@ -1442,7 +1467,7 @@
             memberSlots: getTrackerAllShiftsForCheck(fTr),
             minRestHours: minRestHours
           });
-          var onlyRestViolation = fCheck.hardViolations.length === 1 && fCheck.hardViolations[0].code === 'min_rest_gap';
+          var onlyRestViolation = fCheck.hardViolations.length === 1 && (fCheck.hardViolations[0].code === 'min_rest_gap' || fCheck.hardViolations[0].code === 'back_to_back');
           if (!onlyRestViolation) continue;
 
           var prevC = fTr.individualCost;
@@ -1500,6 +1525,128 @@
     }
 
     if (assignedMutable.length > 1 && personnel.length > 1) {
+      // Repair Pass: xử lý triệt để các ô bị relaxedRest sau khi cắt tuần tự Ca 1 -> Ca 11
+      for (var repPass = 0; repPass < 2; repPass++) {
+        var repairedAny = false;
+        for (var rIdx = 0; rIdx < assignedMutable.length; rIdx++) {
+          var rCell = assignedMutable[rIdx];
+          var rEnt = newEntries[rCell.key];
+          if (!rEnt || !rEnt.memberId || !rEnt.relaxedRest) continue;
+          var rTr = trackers[rEnt.memberId];
+          var fixedRelaxed = false;
+
+          // 1) Thử chuyển trực tiếp sang người khác hợp lệ hoàn toàn
+          for (var rp = 0; rp < personnel.length && !fixedRelaxed; rp++) {
+            var rCand = personnel[rp];
+            if (rCand.id === rEnt.memberId) continue;
+            var rCandTr = trackers[rCand.id];
+            var rChk = checkHardConstraints({
+              state: state, member: rCand, day: rCell.day, slot: rCell.slot,
+              year: year, month: month, absences: absences,
+              memberSlots: getTrackerAllShiftsForCheck(rCandTr), minRestHours: minRestHours
+            });
+            if (rChk.hardViolations.length === 0) {
+              removeShiftFromTracker(rTr, rCell.day, rCell.slot, rCell.isWeekend);
+              addShiftToTracker(rCandTr, rCell.day, rCell.slot, false, rCell.isWeekend);
+              rTr.individualCost = computeSingleMemberCost(rTr, activeSlots);
+              rCandTr.individualCost = computeSingleMemberCost(rCandTr, activeSlots);
+              rEnt.memberId = rCand.id;
+              rEnt.relaxedRest = false;
+              fixedRelaxed = true;
+              repairedAny = true;
+            }
+          }
+
+          // 2) Thử hoán đổi với 1 ô khác (ưu tiên cùng ngày) để giải phóng người đạt chuẩn nghỉ
+          for (var swI = 0; swI < assignedMutable.length && !fixedRelaxed; swI++) {
+            var oCell = assignedMutable[swI];
+            if (oCell.key === rCell.key) continue;
+            var oEnt = newEntries[oCell.key];
+            if (!oEnt || !oEnt.memberId || oEnt.memberId === rEnt.memberId) continue;
+            var oTr = trackers[oEnt.memberId];
+            var oRel = oEnt.relaxedRest;
+
+            removeShiftFromTracker(rTr, rCell.day, rCell.slot, rCell.isWeekend);
+            removeShiftFromTracker(oTr, oCell.day, oCell.slot, oCell.isWeekend);
+
+            var cRO = checkHardConstraints({
+              state: state, member: rTr.member, day: oCell.day, slot: oCell.slot,
+              year: year, month: month, absences: absences,
+              memberSlots: getTrackerAllShiftsForCheck(rTr), minRestHours: minRestHours
+            });
+            var cOR = checkHardConstraints({
+              state: state, member: oTr.member, day: rCell.day, slot: rCell.slot,
+              year: year, month: month, absences: absences,
+              memberSlots: getTrackerAllShiftsForCheck(oTr), minRestHours: minRestHours
+            });
+
+            if (cRO.hardViolations.length === 0 && cOR.hardViolations.length === 0) {
+              addShiftToTracker(rTr, oCell.day, oCell.slot, false, oCell.isWeekend);
+              addShiftToTracker(oTr, rCell.day, rCell.slot, false, rCell.isWeekend);
+              rTr.individualCost = computeSingleMemberCost(rTr, activeSlots);
+              oTr.individualCost = computeSingleMemberCost(oTr, activeSlots);
+              var tmpRId = rEnt.memberId;
+              rEnt.memberId = oEnt.memberId;
+              oEnt.memberId = tmpRId;
+              rEnt.relaxedRest = false;
+              oEnt.relaxedRest = false;
+              fixedRelaxed = true;
+              repairedAny = true;
+            } else {
+              addShiftToTracker(rTr, rCell.day, rCell.slot, true, rCell.isWeekend);
+              addShiftToTracker(oTr, oCell.day, oCell.slot, oRel, oCell.isWeekend);
+            }
+          }
+
+          // 3) Thử 2-step chain repair (chuyển oCell sang người thứ 3 p3 để giải phóng oTr vào rCell)
+          for (var chI = 0; chI < assignedMutable.length && !fixedRelaxed; chI++) {
+            var chCell = assignedMutable[chI];
+            if (chCell.key === rCell.key || Math.abs(chCell.day - rCell.day) > 1) continue;
+            var chEnt = newEntries[chCell.key];
+            if (!chEnt || !chEnt.memberId || chEnt.memberId === rEnt.memberId) continue;
+            var chTr = trackers[chEnt.memberId];
+            var chRel = chEnt.relaxedRest;
+
+            removeShiftFromTracker(chTr, chCell.day, chCell.slot, chCell.isWeekend);
+            var chkChOnR = checkHardConstraints({
+              state: state, member: chTr.member, day: rCell.day, slot: rCell.slot,
+              year: year, month: month, absences: absences,
+              memberSlots: getTrackerAllShiftsForCheck(chTr), minRestHours: minRestHours
+            });
+            if (chkChOnR.hardViolations.length === 0) {
+              for (var p3i = 0; p3i < personnel.length && !fixedRelaxed; p3i++) {
+                var p3 = personnel[p3i];
+                if (p3.id === chEnt.memberId || p3.id === rEnt.memberId) continue;
+                var p3Tr = trackers[p3.id];
+                var chkP3OnCh = checkHardConstraints({
+                  state: state, member: p3, day: chCell.day, slot: chCell.slot,
+                  year: year, month: month, absences: absences,
+                  memberSlots: getTrackerAllShiftsForCheck(p3Tr), minRestHours: minRestHours
+                });
+                if (chkP3OnCh.hardViolations.length === 0) {
+                  removeShiftFromTracker(rTr, rCell.day, rCell.slot, rCell.isWeekend);
+                  addShiftToTracker(chTr, rCell.day, rCell.slot, false, rCell.isWeekend);
+                  addShiftToTracker(p3Tr, chCell.day, chCell.slot, false, chCell.isWeekend);
+                  rTr.individualCost = computeSingleMemberCost(rTr, activeSlots);
+                  chTr.individualCost = computeSingleMemberCost(chTr, activeSlots);
+                  p3Tr.individualCost = computeSingleMemberCost(p3Tr, activeSlots);
+                  rEnt.memberId = chTr.memberId;
+                  rEnt.relaxedRest = false;
+                  chEnt.memberId = p3.id;
+                  chEnt.relaxedRest = false;
+                  fixedRelaxed = true;
+                  repairedAny = true;
+                }
+              }
+            }
+            if (!fixedRelaxed) {
+              addShiftToTracker(chTr, chCell.day, chCell.slot, chRel, chCell.isWeekend);
+            }
+          }
+        }
+        if (!repairedAny) break;
+      }
+
       var iterations = Math.min(3000, Math.max(1200, assignedMutable.length * 10));
       var currentMaxCost = computeMaxAbsDeltaCost(trackersList);
 

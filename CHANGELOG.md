@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.3] - 2026-12-09
+
+### Cắt tuần tự Ca 1 → Ca 11 theo từng ngày, Chặn tối đa 2 ca/ngày & Cấm 2 ca nối đuôi
+- **Ràng buộc cứng mới (`js/scheduler.js`, `js/advisory.js`):**
+  - Bổ sung `max_daily_shifts` chặn cứng từ ca thứ 3 trở đi trong cùng 1 ngày (mỗi quân nhân tối đa 2 ca/ngày).
+  - Bổ sung `back_to_back` chặn cứng 2 ca nối đuôi liên tiếp (`0h` nghỉ, VD Ca 8 → Ca 9) ngay cả khi `minRestHours = 0`.
+- **Cắt tuần tự từng ca theo từng ngày & Repair Pass (`js/scheduler.js`):** Chuyển `generateSchedule` (dùng cho cả **Tạo lịch** và **Cân đối**) sang rà soát tuần tự **Ca 1 → Ca 11** trong từng ngày từ `fromDay → cuối tháng`, chấm điểm theo tiến độ lũy kế, kết hợp vòng **Repair Pass** (Move + Swap + 2-step Chain Repair) để đảm bảo 0 vi phạm cứng và duy trì công bằng `max - min ≤ 1`.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.9.3` và mở rộng `tests/verify.js` lên **48/48 PASS**.
+
 ## [1.9.2] - 2026-12-09
 
 ### Tách Đã trực / Dự kiến trong Chi tiết khung giờ & Gợi ý thay ca theo mốc ngày cắt gác

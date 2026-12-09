@@ -1270,6 +1270,47 @@ test('46. Advisory ignores unlocked future shifts after target day and incorpora
   assert(p09Rec.score > p10Rec.score, 'p09 should rank higher than p10 due to lower combined prev+cur load');
 });
 
+// 47. Cấm 2 ca nối đuôi (gap === 0) kể cả khi minRestHours = 0 & tối đa 2 ca/ngày khi Tạo lịch / Cân đối
+test('47. Enforces max 2 shifts/day and blocks back-to-back shifts even when minRestHours is 0', function () {
+  var st = State.createDefaultState(2026, 12);
+  st.settings.minRestHours = 0;
+
+  var s8 = Scheduler.getSlotById(8, st);
+  var s9 = Scheduler.getSlotById(9, st);
+  var s11 = Scheduler.getSlotById(11, st);
+  var s1 = Scheduler.getSlotById(1, st);
+  var p09 = st.personnel.find(function (m) { return m.id === 'p09'; });
+
+  // Ca 8 -> Ca 9 (gap = 0) phải bị chặn cứng bởi back_to_back ngay cả khi minRestHours = 0
+  var chkBack = Scheduler.checkHardConstraints({
+    state: st, member: p09, day: 11, slot: s9, year: 2026, month: 12,
+    absences: [], memberSlots: [{ day: 11, slot: s8 }], minRestHours: 0
+  });
+  assert(chkBack.hardViolations.some(function (v) { return v.code === 'back_to_back'; }), 'Expected back_to_back violation for Ca 8 -> Ca 9');
+
+  // Ca thứ 3 trong cùng ngày (đã có Ca 1 và Ca 8) phải bị chặn cứng bởi max_daily_shifts
+  var chkThird = Scheduler.checkHardConstraints({
+    state: st, member: p09, day: 11, slot: s11, year: 2026, month: 12,
+    absences: [], memberSlots: [{ day: 11, slot: s1 }, { day: 11, slot: s8 }], minRestHours: 0
+  });
+  assert(chkThird.hardViolations.some(function (v) { return v.code === 'max_daily_shifts'; }), 'Expected max_daily_shifts violation for 3rd shift in same day');
+
+  // Tạo lịch & Cân đối từ ngày 11 với minRestHours = 0: không có ai > 2 ca/ngày và không có 2 ca nối đuôi
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 12, fromDay: 1 });
+  assertAllHardConstraintsClean(st, 2026, 12, res.entries);
+  var rebal = Scheduler.generateSchedule({ state: st, year: 2026, month: 12, fromDay: 11, existingEntries: res.entries });
+  assertAllHardConstraintsClean(st, 2026, 12, rebal.entries);
+  for (var i = 0; i < rebal.stats.members.length; i++) {
+    var m = rebal.stats.members[i];
+    var dayCounts = {};
+    for (var j = 0; j < m.assignedEntries.length; j++) {
+      var d = m.assignedEntries[j].day;
+      dayCounts[d] = (dayCounts[d] || 0) + 1;
+      assert(dayCounts[d] <= 2, m.name + ' has ' + dayCounts[d] + ' shifts on day ' + d);
+    }
+  }
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {
