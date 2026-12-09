@@ -2750,6 +2750,22 @@ select[aria-invalid="true"] {
   }
 }
 
+/* RELATED WEBAPPS CARD */
+.related-app-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.related-app-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  object-fit: cover;
+  box-shadow: var(--shadow-sm);
+}
+
 /* PRINT */
 @media print {
   .topbar-controls, .tabs-bar, .panel-toolbar, .legend-bar, .swap-banner,

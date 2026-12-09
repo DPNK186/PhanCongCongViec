@@ -3,7 +3,7 @@
 ## [1.8.2] - 2026-12-09
 
 ### Bổ sung mục giới thiệu hệ sinh thái ứng dụng ĐPNE03
-- **Tab `4. Thông tin` (`js/ui.js`):** Thêm thẻ giới thiệu và liên kết mở nhanh đến 2 ứng dụng web khác cùng tác giả ĐPNE03 (`Fuel Tracker ĐPNE03` và `KQHT E103`).
+- **Tab `4. Thông tin` (`js/ui.js`, `css/styles.css`, `assets/`):** Thêm thẻ giới thiệu kèm icon offline và liên kết mở nhanh đến 2 ứng dụng web khác cùng tác giả ĐPNE03 (`Fuel Tracker ĐPNE03` và `KQHT E103`).
 - **PWA (`sw.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.8.2`.
 
 ## [1.8.1] - 2026-12-09

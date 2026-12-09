@@ -28,7 +28,9 @@ var PRECACHE_URLS = [
   './assets/favicon-32.png',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/apple-touch-icon.png'
+  './assets/apple-touch-icon.png',
+  './assets/app-fuel-tracker.png',
+  './assets/app-kqht-e103.png'
 ];
 
 self.addEventListener('install', function (event) {
