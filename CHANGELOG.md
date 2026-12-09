@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1] - 2026-12-09
+
+### Khắc phục triệt để lỗi dồn ca đầu tháng & trùng cùng ca nhiều ngày liên tiếp
+- **Greedy theo tiến độ ngày & Tăng phạt dồn ca (`js/scheduler.js`):** Chấm điểm giai đoạn Greedy theo tiến độ `day / daysInMonth` để trải đều ca từ đầu đến cuối tháng (không dồn nhóm Tiêu chuẩn vào đầu tháng); tăng mạnh phạt trùng cùng ca ngày liền kề (`28 → 180`), lặp cùng ca trong 7 ngày và trực ≥2 ca trong cùng ngày (`22 → 120`).
+- **Temporal Deconfliction Pass (`js/scheduler.js`):** Bổ sung vòng hoán đổi cùng khung ca giữa 2 ngày khác nhau giúp đưa số lần trùng cùng ca ngày liền kề về **0** và giảm hơn 50% số ngày trực ≥2 ca mà vẫn giữ nguyên độ công bằng `max - min ≤ 1` theo từng khung giờ.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.8.1` và bổ sung assertion kiểm tra 0 lần trùng cùng ca ngày liền kề (**45/45 PASS**).
+
 ## [1.8.0] - 2026-12-09
 
 ### Công bằng chặt theo khung ca, Chống lặp ca trong tuần, Tích chọn ca Đối tượng/Nhóm & Modal Xem theo ngày

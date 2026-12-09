@@ -1183,6 +1183,18 @@ test('44. Strict per-slot fairness: same rank+group peers have max-min <= 1 acro
       assert(diff <= 1, 'Peer QNCN Ca ' + s + ' diff > 1: ' + a.name + '=' + a.bySlot[s].count + ' vs ' + b.name + '=' + b.bySlot[s].count);
     }
   }
+
+  // Kiểm tra không có quân nhân nào bị trùng cùng 1 ca ở 2 ngày liên tiếp (dDiff === 1)
+  for (var cm = 0; cm < res.stats.members.length; cm++) {
+    var mRow = res.stats.members[cm];
+    for (var cs = 1; cs <= 11; cs++) {
+      var daysList = mRow.bySlot[cs].days.slice().sort(function (x, y) { return x - y; });
+      for (var di = 1; di < daysList.length; di++) {
+        assert(daysList[di] - daysList[di - 1] > 1,
+          'Consecutive same-slot detected: ' + mRow.name + ' Ca ' + cs + ' on days ' + daysList[di - 1] + ' & ' + daysList[di]);
+      }
+    }
+  }
 });
 
 (function runAsyncTests() {

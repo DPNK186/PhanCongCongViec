@@ -1026,19 +1026,19 @@
       if (!daysBySlot[curItem.slot.id]) daysBySlot[curItem.slot.id] = [];
       daysBySlot[curItem.slot.id].push(curItem.day);
 
-      if (curItem.relaxedRest) cost += 150;
+      if (curItem.relaxedRest) cost += 250;
       if (i > 0) {
         var prev = list[i - 1];
         var curr = curItem;
         if (prev.day === curr.day) {
-          cost += 22;
+          cost += 120;
         }
         if (prev.slot.category === 'night' && curr.slot.category === 'night' && curr.day - prev.day === 1) {
-          cost += 14;
+          cost += 32;
         }
         var gap = getGapMinutes(prev.day, prev.slot, curr.day, curr.slot);
-        if (gap < 480) cost += 10;
-        else if (gap < 720) cost += 3;
+        if (gap < 480) cost += 18;
+        else if (gap < 720) cost += 5;
       }
     }
 
@@ -1050,13 +1050,13 @@
       dArr.sort(function (a, b) { return a - b; });
       for (var di = 1; di < dArr.length; di++) {
         var dDiff = dArr[di] - dArr[di - 1];
-        if (dDiff === 1) cost += 28;
-        else if (dDiff === 2) cost += 24;
-        else if (dDiff === 3) cost += 18;
-        else if (dDiff >= 4 && dDiff <= 6) cost += 12;
+        if (dDiff === 1) cost += 180;
+        else if (dDiff === 2) cost += 65;
+        else if (dDiff === 3) cost += 38;
+        else if (dDiff >= 4 && dDiff <= 6) cost += 20;
 
         if (di >= 2 && (dArr[di] - dArr[di - 2]) <= 6) {
-          cost += 30;
+          cost += 120;
         }
       }
     }
@@ -1069,11 +1069,11 @@
         var bShift = bList[bi];
         if (bShift.day !== 0) continue;
         if (bShift.slot.category === 'night' && firstCurr.slot.category === 'night') {
-          cost += 14;
+          cost += 32;
         }
         var bGap = getGapMinutes(bShift.day, bShift.slot, firstCurr.day, firstCurr.slot);
-        if (bGap < 480) cost += 10;
-        else if (bGap < 720) cost += 3;
+        if (bGap < 480) cost += 18;
+        else if (bGap < 720) cost += 5;
       }
     }
 
@@ -1316,6 +1316,7 @@
       var bestMemberId = null;
       var bestDelta = Infinity;
       var bestRelaxed = false;
+      var dayProgress = cell.day / daysInMonth;
 
       for (var pIdx = 0; pIdx < personnel.length; pIdx++) {
         var cand = personnel[pIdx];
@@ -1333,11 +1334,32 @@
         });
         if (check.hardViolations.length > 0) continue;
 
-        var prevCost = tr.individualCost;
-        addShiftToTracker(tr, cell.day, cell.slot, false, cell.isWeekend);
-        var nextCost = computeSingleMemberCost(tr, activeSlots);
-        var delta = (nextCost - prevCost) + computeMaxAbsDeltaCost(trackersList);
-        removeShiftFromTracker(tr, cell.day, cell.slot, cell.isWeekend);
+        // Chấm điểm Greedy theo tiến độ ngày hiện tại để trải đều cả tháng, không dồn đầu tháng
+        var expTotal = tr.targetShifts * dayProgress;
+        var expSlot = (tr.targetBySlot[cell.slot.id] || 0) * dayProgress;
+        var dTotalAfter = (tr.actualShifts + 1) - expTotal;
+        var dSlotAfter = ((tr.slotCounts[cell.slot.id] || 0) + 1) - expSlot;
+        var delta = W_TOTAL * dTotalAfter * dTotalAfter
+          + W_SLOT * dSlotAfter * dSlotAfter
+          + (tr.actualShifts + 1 - tr.targetShifts) * 4;
+
+        var curShifts = getTrackerAllShiftsForCheck(tr);
+        for (var gs = 0; gs < curShifts.length; gs++) {
+          var exS = curShifts[gs];
+          if (exS.day === cell.day) delta += 140;
+          if (cell.slot.category === 'night' && exS.slot.category === 'night' && Math.abs(exS.day - cell.day) === 1) {
+            delta += 36;
+          }
+          if (exS.slot.id === cell.slot.id) {
+            var dd = Math.abs(exS.day - cell.day);
+            if (dd === 1) delta += 220;
+            else if (dd === 2) delta += 75;
+            else if (dd === 3) delta += 42;
+            else if (dd <= 6) delta += 24;
+          }
+          var gGap = getGapMinutes(exS.day, exS.slot, cell.day, cell.slot);
+          if (gGap >= 0 && gGap < 480) delta += 18;
+        }
 
         if (delta < bestDelta) {
           bestDelta = delta;
@@ -1695,6 +1717,103 @@
           }
         }
         if (!improvedAny) break;
+      }
+
+      // Temporal Deconfliction Pass: hoán đổi cùng khung ca giữa 2 ngày khác nhau để tách
+      // triệt để ca trùng liên tiếp, ca trùng trong tuần và trực nhiều ca cùng ngày mà không đổi tổng ca/khung ca
+      for (var tPass = 0; tPass < 3; tPass++) {
+        var tImproved = false;
+        for (var tsI = 0; tsI < activeSlots.length; tsI++) {
+          var tSid = activeSlots[tsI].id;
+          var tCells = mutableBySlot[tSid] || [];
+          if (tCells.length < 2) continue;
+
+          for (var aIdx = 0; aIdx < tCells.length; aIdx++) {
+            var ca = tCells[aIdx];
+            var ea = newEntries[ca.key];
+            if (!ea || !ea.memberId) continue;
+            var trA = trackers[ea.memberId];
+
+            // Kiểm tra nhanh xem ô ca có bị trùng cùng ca trong 6 ngày hoặc cùng ngày có >=2 ca không
+            var hasIssueA = false;
+            var allA = getTrackerAllShiftsForCheck(trA);
+            for (var ia = 0; ia < allA.length; ia++) {
+              var sA = allA[ia];
+              if (sA.day === ca.day && sA.slot.id === ca.slot.id) continue;
+              if (sA.day === ca.day) { hasIssueA = true; break; }
+              if (sA.slot.id === tSid && Math.abs(sA.day - ca.day) <= 6) { hasIssueA = true; break; }
+            }
+            if (!hasIssueA) continue;
+
+            var bestBIdx = -1;
+            var bestGain = 1e-6;
+            var bestCA = 0;
+            var bestCB = 0;
+
+            for (var bIdx = 0; bIdx < tCells.length; bIdx++) {
+              if (bIdx === aIdx) continue;
+              var cb = tCells[bIdx];
+              var eb = newEntries[cb.key];
+              if (!eb || !eb.memberId || eb.memberId === ea.memberId) continue;
+              var trB = trackers[eb.memberId];
+
+              var beforeT = trA.individualCost + trB.individualCost;
+              var relA = ea.relaxedRest;
+              var relB = eb.relaxedRest;
+              removeShiftFromTracker(trA, ca.day, ca.slot, ca.isWeekend);
+              removeShiftFromTracker(trB, cb.day, cb.slot, cb.isWeekend);
+
+              var chkAB = checkHardConstraints({
+                state: state, member: trA.member, day: cb.day, slot: cb.slot,
+                year: year, month: month, absences: absences,
+                memberSlots: getTrackerAllShiftsForCheck(trA), minRestHours: minRestHours
+              });
+              var chkBA = checkHardConstraints({
+                state: state, member: trB.member, day: ca.day, slot: ca.slot,
+                year: year, month: month, absences: absences,
+                memberSlots: getTrackerAllShiftsForCheck(trB), minRestHours: minRestHours
+              });
+
+              if (chkAB.hardViolations.length === 0 && chkBA.hardViolations.length === 0) {
+                addShiftToTracker(trA, cb.day, cb.slot, false, cb.isWeekend);
+                addShiftToTracker(trB, ca.day, ca.slot, false, ca.isWeekend);
+                var cAn = computeSingleMemberCost(trA, activeSlots);
+                var cBn = computeSingleMemberCost(trB, activeSlots);
+                var gain = beforeT - (cAn + cBn);
+                if (gain > bestGain) {
+                  bestGain = gain;
+                  bestBIdx = bIdx;
+                  bestCA = cAn;
+                  bestCB = cBn;
+                }
+                removeShiftFromTracker(trA, cb.day, cb.slot, cb.isWeekend);
+                removeShiftFromTracker(trB, ca.day, ca.slot, ca.isWeekend);
+              }
+
+              addShiftToTracker(trA, ca.day, ca.slot, relA, ca.isWeekend);
+              addShiftToTracker(trB, cb.day, cb.slot, relB, cb.isWeekend);
+            }
+
+            if (bestBIdx !== -1) {
+              var winB = tCells[bestBIdx];
+              var winEB = newEntries[winB.key];
+              var winTrB = trackers[winEB.memberId];
+              removeShiftFromTracker(trA, ca.day, ca.slot, ca.isWeekend);
+              removeShiftFromTracker(winTrB, winB.day, winB.slot, winB.isWeekend);
+              addShiftToTracker(trA, winB.day, winB.slot, false, winB.isWeekend);
+              addShiftToTracker(winTrB, ca.day, ca.slot, false, ca.isWeekend);
+              trA.individualCost = bestCA;
+              winTrB.individualCost = bestCB;
+              var tmpM = ea.memberId;
+              ea.memberId = winEB.memberId;
+              winEB.memberId = tmpM;
+              ea.relaxedRest = false;
+              winEB.relaxedRest = false;
+              tImproved = true;
+            }
+          }
+        }
+        if (!tImproved) break;
       }
     }
 
