@@ -78,6 +78,9 @@
     appState = cleanState;
     State.saveState(appState);
     refreshUI();
+    if (uiState.activeTab === 'schedule') {
+      scheduleScrollToToday(false);
+    }
   }
 
   function switchTab(tabId) {
@@ -200,19 +203,21 @@
 
   function scrollScheduleToToday(smooth) {
     var container = document.getElementById('schedule-matrix-container');
-    if (!container) return;
+    if (!container || container.offsetParent === null) return;
     var reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var behavior = (smooth && !reduce) ? 'smooth' : 'auto';
+    var useSmooth = Boolean(smooth && !reduce);
     var isTransposed = appState.settings && appState.settings.scheduleOrientation === 'rows_slots';
+    var cRect = container.getBoundingClientRect();
 
     if (isTransposed) {
       var colEl = document.getElementById('schedule-col-today');
       if (!colEl) return;
       var stickyHead = container.querySelector('thead th.sticky-col');
-      var stickyW = stickyHead ? stickyHead.offsetWidth : 0;
-      var targetLeft = Math.max(0, colEl.offsetLeft - stickyW - 8);
-      if (typeof container.scrollTo === 'function') {
-        container.scrollTo({ left: targetLeft, behavior: behavior });
+      var stickyRight = stickyHead ? stickyHead.getBoundingClientRect().right : cRect.left;
+      var colRect = colEl.getBoundingClientRect();
+      var targetLeft = Math.max(0, Math.round(container.scrollLeft + (colRect.left - stickyRight) - 2));
+      if (useSmooth && typeof container.scrollTo === 'function') {
+        container.scrollTo({ left: targetLeft, behavior: 'smooth' });
       } else {
         container.scrollLeft = targetLeft;
       }
@@ -220,13 +225,31 @@
       var rowEl = document.getElementById('schedule-row-today');
       if (!rowEl) return;
       var theadEl = container.querySelector('thead');
-      var headH = theadEl ? theadEl.offsetHeight : 0;
-      var targetTop = Math.max(0, rowEl.offsetTop - headH - 8);
-      if (typeof container.scrollTo === 'function') {
-        container.scrollTo({ top: targetTop, behavior: behavior });
+      var headBottom = theadEl ? theadEl.getBoundingClientRect().bottom : cRect.top;
+      var rowRect = rowEl.getBoundingClientRect();
+      var targetTop = Math.max(0, Math.round(container.scrollTop + (rowRect.top - headBottom) - 2));
+      if (useSmooth && typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior: 'smooth' });
       } else {
         container.scrollTop = targetTop;
       }
+    }
+  }
+
+  function scheduleScrollToToday(smooth) {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          scrollScheduleToToday(smooth);
+        });
+      });
+    } else {
+      scrollScheduleToToday(smooth);
+    }
+    if (!smooth) {
+      setTimeout(function () {
+        scrollScheduleToToday(false);
+      }, 180);
     }
   }
 
@@ -242,11 +265,7 @@
       refreshUI();
     }
     switchTab('schedule');
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(function () { scrollScheduleToToday(true); });
-    } else {
-      scrollScheduleToToday(true);
-    }
+    scheduleScrollToToday(true);
   }
 
   function bindEvents() {
@@ -417,11 +436,7 @@
         State.saveState(appState);
         if (Sync) Sync.markLocalChanged();
         refreshUI();
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(function () { scrollScheduleToToday(false); });
-        } else {
-          scrollScheduleToToday(false);
-        }
+        scheduleScrollToToday(false);
         UI.showToast(nextOri === 'rows_slots'
           ? 'Đã chuyển sang bảng Ca dọc · Ngày ngang (đã lưu giao diện).'
           : 'Đã chuyển sang bảng Ngày dọc · Ca ngang (đã lưu giao diện).', 'info');
@@ -526,10 +541,11 @@
         refreshUI();
       });
     }
-    var summaryUntilTodayBtn = document.getElementById('btn-toggle-summary-until-today');
-    if (summaryUntilTodayBtn) {
-      summaryUntilTodayBtn.addEventListener('click', function () {
-        var nextVal = !(appState.settings && appState.settings.summaryUntilToday);
+    var fairnessPanelEl = document.getElementById('panel-fairness');
+    fairnessPanelEl.addEventListener('click', function (e) {
+      if (e.target.closest('#btn-toggle-summary-until-today')) {
+        appState.settings = appState.settings || State.cloneDeep(Constants.DEFAULT_SETTINGS);
+        var nextVal = !Boolean(appState.settings.summaryUntilToday);
         appState.settings.summaryUntilToday = nextVal;
         State.saveState(appState);
         if (Sync) Sync.markLocalChanged();
@@ -537,11 +553,8 @@
         UI.showToast(nextVal
           ? 'Đang tổng hợp đến hết ngày Hôm nay (đã lưu cấu hình).'
           : 'Đang tổng hợp đầy đủ cả tháng (đã lưu cấu hình).', 'info');
-      });
-    }
-
-    var fairnessPanelEl = document.getElementById('panel-fairness');
-    fairnessPanelEl.addEventListener('click', function (e) {
+        return;
+      }
       if (e.target.closest('[data-action="clear-summary-member"]')) {
         uiState.summaryMemberId = '';
         refreshUI();
@@ -2008,11 +2021,12 @@
 
     bindEvents();
     refreshUI();
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(function () { scrollScheduleToToday(false); });
-    } else {
-      scrollScheduleToToday(false);
-    }
+    scheduleScrollToToday(false);
+    window.addEventListener('load', function () {
+      if (uiState.activeTab === 'schedule') {
+        scheduleScrollToToday(false);
+      }
+    }, { once: true });
 
     if (PWA) {
       PWA.init();
@@ -2082,11 +2096,7 @@
           appState = idbState;
           State.saveState(appState);
           refreshUI();
-          if (typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(function () { scrollScheduleToToday(false); });
-          } else {
-            scrollScheduleToToday(false);
-          }
+          scheduleScrollToToday(false);
         }
       });
     }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.9.1] - 2026-12-09
+
+### Sửa lệch tự động cuộn Hôm nay, tối ưu Mobile & chống lệch cache PWA
+- **Chính xác vị trí cuộn tới Hôm nay (`js/app.js`):** Dùng `getBoundingClientRect()` để căn cạnh trái cột **Hôm nay** khít ngay sát sau cột cố định `Ca trực / Khung giờ` trên cả Desktop và Mobile; tự cuộn lại sau `window.load`, sau khi `Auto-Sync` tải dữ liệu mới và sau khi khôi phục `IndexedDB`.
+- **Nút "Đến hết Hôm nay" & Chống lệch cache PWA (`js/app.js`, `js/ui.js`, `sw.js`):** Chuyển sự kiện click nút sang event delegation trên `#panel-fairness`, cập nhật nhãn trực quan khi bật (`Đang lọc: Hết Hôm nay`); bật `{ cache: 'reload' }` khi precache và `{ cache: 'no-cache' }` khi fetch trong `sw.js` để tránh tình trạng mobile tải HTML mới nhưng giữ JS cũ trong HTTP cache. Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.9.1`.
+
 ## [1.9.0] - 2026-12-09
 
 ### Tổng hợp đến hết Hôm nay & Tự động cuộn tới Hôm nay khi mở ứng dụng

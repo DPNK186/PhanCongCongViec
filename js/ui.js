@@ -907,6 +907,8 @@
       untilBtn.classList.toggle('btn-primary', isUntilToday);
       untilBtn.classList.toggle('btn-outline', !isUntilToday);
       untilBtn.setAttribute('aria-pressed', isUntilToday ? 'true' : 'false');
+      untilBtn.innerHTML = iconHtml(isUntilToday ? 'check' : 'clock', { size: 15 })
+        + '<span>' + (isUntilToday ? 'Đang lọc: Hết Hôm nay' : 'Đến hết Hôm nay') + '</span>';
     }
 
     var activeSlots = stats.activeSlots;

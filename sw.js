@@ -6,7 +6,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'lich-gac-dpne03-v1.9.0';
+var CACHE_NAME = 'lich-gac-dpne03-v1.9.1';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -36,7 +36,16 @@ var PRECACHE_URLS = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(PRECACHE_URLS);
+      return Promise.all(
+        PRECACHE_URLS.map(function (url) {
+          return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
+            if (res && res.ok) return cache.put(url, res);
+            return cache.add(url);
+          }).catch(function () {
+            return cache.add(url);
+          });
+        })
+      );
     })
   );
 });
@@ -77,7 +86,7 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req).then(function (networkRes) {
+    fetch(req, { cache: 'no-cache' }).then(function (networkRes) {
       if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
         var resClone = networkRes.clone();
         caches.open(CACHE_NAME).then(function (cache) {
