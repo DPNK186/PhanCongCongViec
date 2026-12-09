@@ -147,6 +147,7 @@
 
       var category = Constants.CATEGORIES[raw.category] ? raw.category : def.category;
       var isFam = typeof raw.isFamilyRestWindow === 'boolean' ? raw.isFamilyRestWindow : def.isFamilyRestWindow;
+      var isFamNext = typeof raw.isFamilyNextMorningRest === 'boolean' ? raw.isFamilyNextMorningRest : Boolean(def.isFamilyNextMorningRest);
 
       result.push({
         id: def.id,
@@ -158,7 +159,8 @@
         category: category,
         startMin: calc.startMin,
         endMin: calc.endMin,
-        isFamilyRestWindow: isFam
+        isFamilyRestWindow: isFam,
+        isFamilyNextMorningRest: isFamNext
       });
     }
     return result;
@@ -199,6 +201,9 @@
     }
     if (patch.isFamilyRestWindow !== undefined) {
       item.isFamilyRestWindow = Boolean(patch.isFamilyRestWindow);
+    }
+    if (patch.isFamilyNextMorningRest !== undefined) {
+      item.isFamilyNextMorningRest = Boolean(patch.isFamilyNextMorningRest);
     }
 
     return {
@@ -319,29 +324,34 @@
       settings: {
         activeSlotIds: Constants.SHIFT_PRESETS.all11.slice(),
         customSlots: normalizeCustomSlots(Constants.TIME_SLOTS),
+        rankAllowedSlots: cloneDeep(Constants.DEFAULT_RANK_ALLOWED_SLOTS),
+        groupAllowedSlots: cloneDeep(Constants.DEFAULT_GROUP_ALLOWED_SLOTS),
+        scheduleOrientation: 'rows_days',
         minRestHours: Constants.DEFAULT_SETTINGS.minRestHours,
         maxShiftsPerDay: Constants.DEFAULT_SETTINGS.maxShiftsPerDay,
         theme: Constants.DEFAULT_SETTINGS.theme,
-        familyRestV2Migrated: true
+        familyRestV2Migrated: true,
+        familyNextMorningV3Migrated: true
       },
       schedules: {}
     };
   }
 
-  function sanitizeAllowedSlotIds(rawIds, rank) {
+  function sanitizeAllowedSlotIds(rawIds, rank, settings) {
     if (!Array.isArray(rawIds) || rawIds.length === 0) return null;
-    var rankInfo = (Constants.RANKS && Constants.RANKS[rank]) || (Constants.RANKS && Constants.RANKS.soldier);
-    var defaultSlots = rankInfo && Array.isArray(rankInfo.defaultSlots)
-      ? rankInfo.defaultSlots
-      : Constants.SHIFT_PRESETS.all11;
-    var restricted = Boolean(rankInfo && rankInfo.restrictedToDefault);
+    var rankKey = (Constants.RANKS && Constants.RANKS[rank]) ? rank : 'soldier';
+    var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
+    var customRankSlots = settings && settings.rankAllowedSlots && Array.isArray(settings.rankAllowedSlots[rankKey]) && settings.rankAllowedSlots[rankKey].length > 0
+      ? settings.rankAllowedSlots[rankKey]
+      : null;
+    var defaultSlots = customRankSlots
+      ? customRankSlots
+      : (rankInfo && Array.isArray(rankInfo.defaultSlots)
+        ? rankInfo.defaultSlots
+        : Constants.SHIFT_PRESETS.all11);
 
     var validSet = {};
-    if (restricted) {
-      for (var r = 0; r < defaultSlots.length; r++) validSet[defaultSlots[r]] = true;
-    } else {
-      for (var v = 0; v < Constants.TIME_SLOTS.length; v++) validSet[Constants.TIME_SLOTS[v].id] = true;
-    }
+    for (var v = 0; v < Constants.TIME_SLOTS.length; v++) validSet[Constants.TIME_SLOTS[v].id] = true;
 
     var seen = {};
     var clean = [];
@@ -366,6 +376,32 @@
       if (sameAsDefault) return null;
     }
     return clean;
+  }
+
+  function sanitizeSlotMap(rawMap, defaultsMap, validSlotSet) {
+    var out = {};
+    var keys = Object.keys(defaultsMap || {});
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var rawArr = rawMap && Array.isArray(rawMap[k]) ? rawMap[k] : null;
+      var clean = [];
+      if (rawArr) {
+        var seen = {};
+        for (var j = 0; j < rawArr.length; j++) {
+          var id = Number(rawArr[j]);
+          if (validSlotSet[id] && !seen[id]) {
+            seen[id] = true;
+            clean.push(id);
+          }
+        }
+      }
+      if (clean.length === 0) {
+        clean = defaultsMap[k].slice();
+      }
+      clean.sort(function (a, b) { return a - b; });
+      out[k] = clean;
+    }
+    return out;
   }
 
   function sanitizePersonnel(list) {
@@ -494,15 +530,28 @@
         }
       }
     }
+    if (!s.familyNextMorningV3Migrated) {
+      for (var fn = 0; fn < normalizedSlots.length; fn++) {
+        normalizedSlots[fn].isFamilyNextMorningRest = normalizedSlots[fn].id === 1;
+      }
+    }
+
+    var rankAllowedSlots = sanitizeSlotMap(s.rankAllowedSlots, Constants.DEFAULT_RANK_ALLOWED_SLOTS, validSlotSet);
+    var groupAllowedSlots = sanitizeSlotMap(s.groupAllowedSlots, Constants.DEFAULT_GROUP_ALLOWED_SLOTS, validSlotSet);
+    var orientation = s.scheduleOrientation === 'rows_slots' ? 'rows_slots' : 'rows_days';
 
     return {
       activeSlotIds: slotIds,
       customSlots: normalizedSlots,
+      rankAllowedSlots: rankAllowedSlots,
+      groupAllowedSlots: groupAllowedSlots,
+      scheduleOrientation: orientation,
       minRestHours: minRest,
       maxShiftsPerDay: maxPerDay,
       theme: s.theme === 'dark' ? 'dark' : 'light',
       lastPersonnelSeq: lastSeq,
-      familyRestV2Migrated: true
+      familyRestV2Migrated: true,
+      familyNextMorningV3Migrated: true
     };
   }
 
@@ -662,7 +711,7 @@
         var raw = localStorage.getItem(Constants.STORAGE_KEY);
         if (raw) {
           var parsed = JSON.parse(raw);
-          var needsPersist = !(parsed && parsed.settings && parsed.settings.familyRestV2Migrated);
+          var needsPersist = !(parsed && parsed.settings && parsed.settings.familyRestV2Migrated && parsed.settings.familyNextMorningV3Migrated);
           var clean = sanitizeState(parsed);
           if (needsPersist) {
             saveState(clean);

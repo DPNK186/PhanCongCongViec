@@ -2438,6 +2438,318 @@ select[aria-invalid="true"] {
   }
 }
 
+/* INTERACTIVE KPI WARNING BUTTON */
+.kpi-card-btn {
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  width: 100%;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.kpi-card-btn:hover {
+  border-color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.kpi-card-btn.has-warnings {
+  border-color: var(--warning);
+}
+
+.kpi-card-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.kpi-action-hint {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--primary);
+  margin-left: 4px;
+}
+
+/* TRANSPOSED SCHEDULE MATRIX (Ca dọc, Ngày ngang — Solid Sticky Anti-Overlap) */
+.matrix-transposed th.day-col-header {
+  min-width: 112px;
+  white-space: nowrap;
+  background-color: var(--surface-alt);
+}
+
+.matrix-transposed th.day-col-header.col-weekend {
+  background-color: var(--evening-head-bg);
+}
+
+.matrix-transposed th.day-col-header.col-today {
+  background-color: var(--today-sticky-bg);
+  color: var(--primary);
+}
+
+.matrix-transposed td.sticky-col.slot-row-head {
+  min-width: 138px;
+  white-space: nowrap;
+  text-align: left;
+  z-index: 10;
+}
+
+.matrix-transposed td.col-today-cell {
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+/* RANK & GROUP ALLOWED SLOTS MATRIX */
+.rank-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.settings-subtitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rank-group-matrix-wrap {
+  max-height: none;
+}
+
+.rank-group-matrix th,
+.rank-group-matrix td {
+  text-align: center;
+  padding: 6px 6px;
+}
+
+.rank-group-matrix th.sticky-col,
+.rank-group-matrix td.sticky-col {
+  text-align: left;
+  min-width: 150px;
+  white-space: nowrap;
+}
+
+.rank-group-matrix tr.rg-section-row td {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-soft);
+  background-color: var(--surface-alt);
+  padding: 5px 8px;
+}
+
+.rank-group-matrix input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+/* WARNINGS LIST MODAL */
+.warning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.warning-item-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  padding: 9px 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning);
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text);
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.warning-item-btn.is-danger {
+  border-left-color: var(--danger);
+}
+
+.warning-item-btn:hover {
+  background: var(--surface-alt);
+  border-color: var(--primary);
+}
+
+.warning-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.warning-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.warning-item-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.warning-item-cta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+/* DAILY SCHEDULE MODAL (Tối ưu 1 trang mobile) */
+.daily-nav-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.daily-date-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.daily-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-soft);
+  margin-bottom: 8px;
+}
+
+.daily-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.daily-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-left: 4px solid var(--day-border);
+  padding: 6px 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.daily-row:last-child {
+  border-bottom: none;
+}
+
+.daily-row.cat-day { border-left-color: var(--primary); }
+.daily-row.cat-evening { border-left-color: var(--warning); }
+.daily-row.cat-night { border-left-color: #6366f1; }
+
+.daily-row.is-unassigned {
+  background: var(--danger-soft);
+}
+
+.daily-row.has-conflict {
+  background: var(--warning-soft);
+}
+
+.daily-row:hover {
+  background: var(--surface-alt);
+}
+
+.daily-row-slot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 112px;
+  flex-shrink: 0;
+}
+
+.daily-slot-num {
+  font-weight: 800;
+  font-size: 12.5px;
+  min-width: 34px;
+}
+
+.daily-slot-time {
+  font-size: 11.5px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-row-person {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.daily-person-name {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.daily-absence-foot {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  font-size: 11.5px;
+  color: var(--text-soft);
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .daily-row {
+    padding: 5px 8px;
+    min-height: 34px;
+  }
+  .daily-row-slot {
+    min-width: 102px;
+    gap: 4px;
+  }
+  .daily-person-name {
+    font-size: 12.5px;
+  }
+  .daily-nav-bar .btn {
+    min-height: 36px;
+    padding: 5px 9px;
+  }
+}
+
 /* PRINT */
 @media print {
   .topbar-controls, .tabs-bar, .panel-toolbar, .legend-bar, .swap-banner,

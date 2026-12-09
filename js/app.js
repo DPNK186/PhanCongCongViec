@@ -210,10 +210,17 @@
       refreshUI();
     }
     switchTab('schedule');
-    var row = document.getElementById('schedule-row-today');
-    if (row && typeof row.scrollIntoView === 'function') {
-      var reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      row.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    var reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var isTransposed = appState.settings && appState.settings.scheduleOrientation === 'rows_slots';
+    var targetEl = isTransposed
+      ? document.getElementById('schedule-col-today')
+      : document.getElementById('schedule-row-today');
+    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+      targetEl.scrollIntoView({
+        behavior: reduce ? 'auto' : 'smooth',
+        block: isTransposed ? 'nearest' : 'center',
+        inline: isTransposed ? 'center' : 'nearest'
+      });
     }
   }
 
@@ -355,6 +362,44 @@
     });
 
     // Tab 1 toolbar
+    var dailyViewBtn = document.getElementById('btn-daily-view');
+    if (dailyViewBtn) {
+      dailyViewBtn.addEventListener('click', function () {
+        UI.openDailyScheduleModal(getCtx());
+      });
+    }
+    var orientationBtn = document.getElementById('btn-toggle-orientation');
+    if (orientationBtn) {
+      orientationBtn.addEventListener('click', function () {
+        var nextOri = (appState.settings && appState.settings.scheduleOrientation === 'rows_slots')
+          ? 'rows_days'
+          : 'rows_slots';
+        appState.settings.scheduleOrientation = nextOri;
+        State.saveState(appState);
+        if (Sync) Sync.markLocalChanged();
+        refreshUI();
+        UI.showToast(nextOri === 'rows_slots'
+          ? 'Đã chuyển sang bảng Ca dọc · Ngày ngang (đã lưu giao diện).'
+          : 'Đã chuyển sang bảng Ngày dọc · Ca ngang (đã lưu giao diện).', 'info');
+      });
+    }
+    var kpiStripEl = document.getElementById('kpi-strip');
+    if (kpiStripEl) {
+      kpiStripEl.addEventListener('click', function (e) {
+        if (e.target.closest('[data-action="open-warnings-modal"]')) {
+          UI.openWarningsModal(getCtx(), currentStats);
+        }
+      });
+    }
+    var conflictBannerEl = document.getElementById('schedule-conflict-banner');
+    if (conflictBannerEl) {
+      conflictBannerEl.addEventListener('click', function (e) {
+        if (e.target.closest('[data-action="open-warnings-modal"]')) {
+          UI.openWarningsModal(getCtx(), currentStats);
+        }
+      });
+    }
+
     document.getElementById('filter-member-highlight').addEventListener('change', function (e) {
       uiState.highlightMemberId = e.target.value;
       refreshUI();
@@ -1169,6 +1214,61 @@
       }, 'Đã cập nhật thời gian nghỉ tối thiểu: ' + val + ' giờ.');
     });
 
+    var rgContainer = document.getElementById('rank-group-slots-container');
+    if (rgContainer) {
+      rgContainer.addEventListener('change', function (e) {
+        var cb = e.target;
+        if (!cb || cb.type !== 'checkbox') return;
+        var act = cb.getAttribute('data-action');
+        var slotId = parseInt(cb.getAttribute('data-slot-id'), 10);
+        if (!slotId) return;
+
+        if (act === 'toggle-rank-slot') {
+          var rankKey = cb.getAttribute('data-rank-key');
+          var curList = Scheduler.getRankAllowedSlotIds(rankKey, appState);
+          var nextList = cb.checked
+            ? (curList.indexOf(slotId) === -1 ? curList.concat([slotId]) : curList)
+            : curList.filter(function (id) { return id !== slotId; });
+          if (nextList.length === 0) {
+            UI.showToast('Mỗi đối tượng phải đảm nhiệm ít nhất 1 ca trực.', 'warn');
+            refreshUI();
+            return;
+          }
+          nextList.sort(function (a, b) { return a - b; });
+          commitMutation(function (st) {
+            st.settings.rankAllowedSlots = st.settings.rankAllowedSlots || State.cloneDeep(Constants.DEFAULT_RANK_ALLOWED_SLOTS);
+            st.settings.rankAllowedSlots[rankKey] = nextList;
+          }, 'Đã cập nhật ca đảm nhiệm cho đối tượng.');
+        } else if (act === 'toggle-group-slot') {
+          var groupKey = cb.getAttribute('data-group-key');
+          var curG = Scheduler.getGroupAllowedSlotIds(groupKey, appState);
+          var nextG = cb.checked
+            ? (curG.indexOf(slotId) === -1 ? curG.concat([slotId]) : curG)
+            : curG.filter(function (id) { return id !== slotId; });
+          if (nextG.length === 0) {
+            UI.showToast('Mỗi nhóm phải đảm nhiệm ít nhất 1 ca trực.', 'warn');
+            refreshUI();
+            return;
+          }
+          nextG.sort(function (a, b) { return a - b; });
+          commitMutation(function (st) {
+            st.settings.groupAllowedSlots = st.settings.groupAllowedSlots || State.cloneDeep(Constants.DEFAULT_GROUP_ALLOWED_SLOTS);
+            st.settings.groupAllowedSlots[groupKey] = nextG;
+          }, 'Đã cập nhật ca đảm nhiệm cho nhóm.');
+        }
+      });
+    }
+
+    var btnResetRG = document.getElementById('btn-reset-rank-group-slots');
+    if (btnResetRG) {
+      btnResetRG.addEventListener('click', function () {
+        commitMutation(function (st) {
+          st.settings.rankAllowedSlots = State.cloneDeep(Constants.DEFAULT_RANK_ALLOWED_SLOTS);
+          st.settings.groupAllowedSlots = State.cloneDeep(Constants.DEFAULT_GROUP_ALLOWED_SLOTS);
+        }, 'Đã khôi phục mặc định ca đảm nhiệm theo Đối tượng & Nhóm.', 'info');
+      });
+    }
+
     // Tab 4 Backup, Print & PWA Actions (delegated so re-renders preserve listeners)
     document.getElementById('panel-about').addEventListener('click', function (e) {
       var actionBtn = e.target.closest('[data-action]');
@@ -1327,6 +1427,49 @@
 
       if (action === 'modal-close') {
         UI.closeModal();
+        return;
+      }
+
+      if (action === 'warning-open-cell') {
+        var wDay = parseInt(btn.getAttribute('data-day'), 10);
+        var wSlot = parseInt(btn.getAttribute('data-slot-id'), 10);
+        if (wDay && wSlot) {
+          UI.openCellModal(getCtx(), wDay, wSlot, true);
+        }
+        return;
+      }
+
+      if (action === 'daily-shift-day') {
+        var baseIso = btn.getAttribute('data-date');
+        var deltaDays = parseInt(btn.getAttribute('data-delta'), 10) || 0;
+        var pDate = State.parseDateISO(baseIso);
+        if (pDate) {
+          var shifted = new Date(pDate.year, pDate.month - 1, pDate.day + deltaDays);
+          var nextIso = State.formatDateISO(shifted.getFullYear(), shifted.getMonth() + 1, shifted.getDate());
+          UI.openDailyScheduleModal(getCtx(), nextIso);
+        }
+        return;
+      }
+
+      if (action === 'daily-jump-today') {
+        UI.openDailyScheduleModal(getCtx());
+        return;
+      }
+
+      if (action === 'daily-open-cell') {
+        var dYear = parseInt(btn.getAttribute('data-year'), 10);
+        var dMonth = parseInt(btn.getAttribute('data-month'), 10);
+        var dDay = parseInt(btn.getAttribute('data-day'), 10);
+        var dSlot = parseInt(btn.getAttribute('data-slot-id'), 10);
+        if (dYear && dMonth && (appState.currentYear !== dYear || appState.currentMonth !== dMonth)) {
+          appState.currentYear = dYear;
+          appState.currentMonth = dMonth;
+          State.saveState(appState);
+          refreshUI();
+        }
+        if (dDay && dSlot) {
+          UI.openCellModal(getCtx(), dDay, dSlot, false);
+        }
         return;
       }
 
@@ -1615,11 +1758,20 @@
     });
 
     document.getElementById('modal-body').addEventListener('change', function (e) {
-      if (e.target && e.target.id === 'edit-member-rank') {
+      if (e.target && e.target.id === 'daily-view-date-input') {
+        if (e.target.value && State.parseDateISO(e.target.value)) {
+          UI.openDailyScheduleModal(getCtx(), e.target.value);
+        }
+        return;
+      }
+      if (e.target && (e.target.id === 'edit-member-rank' || e.target.id === 'edit-member-group')) {
         var editSlotsBody = document.getElementById('edit-member-slots-body');
+        var editRankEl = document.getElementById('edit-member-rank');
+        var editGroupEl = document.getElementById('edit-member-group');
         if (editSlotsBody) {
-          var nextR = e.target.value;
-          editSlotsBody.innerHTML = UI.buildMemberSlotCheckboxesHtml('edit-member', nextR, null, appState);
+          var nextR = editRankEl ? editRankEl.value : 'soldier';
+          var nextG = editGroupEl ? editGroupEl.value : 'standard';
+          editSlotsBody.innerHTML = UI.buildMemberSlotCheckboxesHtml('edit-member', nextR, null, appState, nextG);
           updateSlotPickerCountLabel(editSlotsBody, 'edit-member', 'edit-member-slots-count');
         }
         return;

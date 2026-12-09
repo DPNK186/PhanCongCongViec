@@ -1084,6 +1084,107 @@ test('40. Advisory splits 3 sections, includes full hard+soft+load details, and 
     'Officer and Soldier at equal 0% completion should have comparable scores: ' + p03Elig.score + ' vs ' + p09Elig.score);
 });
 
+// 41. Miễn Ca 1 sáng hôm sau cho Khu GĐ (GĐ Lẻ miễn ngày chẵn, GĐ Chẵn miễn ngày lẻ) & migrate v3
+test('41. Family next-morning Ca 1 exemption (odd->even, even->odd) and v3 migration', function () {
+  var st = State.createDefaultState(2026, 12);
+  var slot1 = Scheduler.getSlotById(1, st);
+  assert.strictEqual(slot1.isFamilyNextMorningRest, true);
+
+  var pEven = st.personnel.find(function (m) { return m.rank === 'nco' && m.group === 'family_even'; });
+  var pOdd = st.personnel.find(function (m) { return m.rank === 'nco' && m.group === 'family_odd'; });
+  assert(pEven && pOdd);
+
+  // GĐ Lẻ nghỉ đêm ngày lẻ -> miễn Ca 1 ngày chẵn (ngày 2), hợp lệ Ca 1 ngày lẻ (ngày 3)
+  assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pOdd, 2, slot1), true);
+  assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pOdd, 3, slot1), false);
+  var chkOddEvenDay = Scheduler.checkHardConstraints({
+    state: st, member: pOdd, day: 2, slot: slot1, year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+  });
+  assert(chkOddEvenDay.hardViolations.some(function (v) { return v.code === 'family_odd_next_morning'; }));
+
+  // GĐ Chẵn nghỉ đêm ngày chẵn -> miễn Ca 1 ngày lẻ (ngày 3), hợp lệ Ca 1 ngày chẵn (ngày 2)
+  assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pEven, 3, slot1), true);
+  assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pEven, 2, slot1), false);
+  var chkEvenOddDay = Scheduler.checkHardConstraints({
+    state: st, member: pEven, day: 3, slot: slot1, year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+  });
+  assert(chkEvenOddDay.hardViolations.some(function (v) { return v.code === 'family_even_next_morning'; }));
+
+  // Migrate dữ liệu cũ chưa có familyNextMorningV3Migrated
+  var legacy = State.cloneDeep(st);
+  delete legacy.settings.familyNextMorningV3Migrated;
+  legacy.settings.customSlots[0].isFamilyNextMorningRest = false;
+  var migrated = State.sanitizeState(legacy);
+  assert.strictEqual(migrated.settings.familyNextMorningV3Migrated, true);
+  assert.strictEqual(migrated.settings.customSlots[0].isFamilyNextMorningRest, true);
+});
+
+// 42. Tích chọn ca cho Đối tượng & Nhóm + lưu scheduleOrientation qua sanitizeState
+test('42. Configurable rankAllowedSlots, groupAllowedSlots, and persisted scheduleOrientation', function () {
+  var st = State.createDefaultState(2026, 12);
+  st.settings.rankAllowedSlots.officer = [6, 7, 8, 9, 10, 11];
+  st.settings.groupAllowedSlots.family_even = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  st.settings.scheduleOrientation = 'rows_slots';
+
+  var clean = State.sanitizeState(st);
+  assert.strictEqual(clean.settings.scheduleOrientation, 'rows_slots');
+  assert.deepStrictEqual(clean.settings.rankAllowedSlots.officer, [6, 7, 8, 9, 10, 11]);
+  assert.strictEqual(clean.settings.groupAllowedSlots.family_even.indexOf(1), -1);
+
+  var officerStd = clean.personnel.find(function (m) { return m.rank === 'officer' && m.group === 'standard'; });
+  var ncoEven = clean.personnel.find(function (m) { return m.rank === 'nco' && m.group === 'family_even'; });
+  assert.strictEqual(Scheduler.isMemberAllowedSlot(officerStd, 6, clean), true);
+  assert.strictEqual(Scheduler.isMemberAllowedSlot(ncoEven, 1, clean), false);
+});
+
+// 43. Advisory giảm điểm ưu tiên khi đã gác cùng ca trong tuần (kể cả qua ranh giới tháng)
+test('43. Advisory penalizes candidates who already guarded the same slot within the week', function () {
+  var st = State.createDefaultState(2026, 12);
+  var entries = {};
+  // p09 (CS TC) vừa gác Ca 1 ngày 02/12; p10 (CS TC) chưa gác Ca 1 tuần này
+  entries[State.entryKey(2, 1)] = { day: 2, slotId: 1, memberId: 'p09', locked: true };
+  // Cho p10 1 ca khác (Ca 2 ngày 02/12) để cùng tổng tải 1 ca
+  entries[State.entryKey(2, 2)] = { day: 2, slotId: 2, memberId: 'p10', locked: true };
+
+  var rec = Advisory.getCandidateRecommendations({ state: st, year: 2026, month: 12, entries: entries, day: 5, slotId: 1 });
+  var p09Rec = rec.eligible.find(function (x) { return x.member.id === 'p09'; });
+  var p10Rec = rec.eligible.find(function (x) { return x.member.id === 'p10'; });
+  assert(p09Rec && p10Rec);
+  assert(p09Rec.softWarnings.some(function (w) { return w.code === 'same_slot_in_week'; }), 'p09 should have same_slot_in_week warning');
+  assert(p10Rec.score > p09Rec.score + 10, 'p10 should score significantly higher than p09 who guarded Ca 1 within the week');
+});
+
+// 44. Siết công bằng theo từng khung ca: cùng đối tượng & nhóm có max - min <= 1 và không bị 0 ca khi ĐM >= 1
+test('44. Strict per-slot fairness: same rank+group peers have max-min <= 1 across slots', function () {
+  var st = State.createDefaultState(2026, 12);
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 12 });
+  assertAllHardConstraintsClean(st, 2026, 12, res.entries);
+  assert.strictEqual(res.stats.unassignedCount, 0);
+
+  // Kiểm tra 5 Chiến sĩ (cùng rank=soldier, group=standard -> cùng targetBySlot ở mọi ca)
+  var soldiers = res.stats.members.filter(function (m) { return m.rank === 'soldier'; });
+  for (var sid = 1; sid <= 11; sid++) {
+    var counts = soldiers.map(function (m) { return m.bySlot[sid].count; });
+    var minC = Math.min.apply(null, counts);
+    var maxC = Math.max.apply(null, counts);
+    assert(maxC - minC <= 1, 'Soldiers Ca ' + sid + ' spread > 1: min=' + minC + ', max=' + maxC + ' (' + counts.join(',') + ')');
+  }
+
+  // Kiểm tra cặp QNCN GĐ Chẵn (p04, p05) và QNCN GĐ Lẻ (p06, p07)
+  var pairs = [
+    [res.stats.memberMap['p04'], res.stats.memberMap['p05']],
+    [res.stats.memberMap['p06'], res.stats.memberMap['p07']]
+  ];
+  for (var pi = 0; pi < pairs.length; pi++) {
+    var a = pairs[pi][0];
+    var b = pairs[pi][1];
+    for (var s = 1; s <= 11; s++) {
+      var diff = Math.abs(a.bySlot[s].count - b.bySlot[s].count);
+      assert(diff <= 1, 'Peer QNCN Ca ' + s + ' diff > 1: ' + a.name + '=' + a.bySlot[s].count + ' vs ' + b.name + '=' + b.bySlot[s].count);
+    }
+  }
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {

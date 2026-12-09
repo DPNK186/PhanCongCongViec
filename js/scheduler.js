@@ -77,18 +77,47 @@
     return a.start >= b.end ? (a.start - b.end) : (b.start - a.end);
   }
 
-  function getMemberAllowedSlotIds(member, stateOrSlots) {
-    var allSlots = getAllSlots(stateOrSlots);
-    var rankKey = (member && Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
-    var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
-    var capIds = [];
-    if (rankInfo && rankInfo.restrictedToDefault && Array.isArray(rankInfo.defaultSlots)) {
-      capIds = rankInfo.defaultSlots.slice();
-    } else {
-      for (var i = 0; i < allSlots.length; i++) {
-        capIds.push(allSlots[i].id);
-      }
+  function getRankAllowedSlotIds(rankKey, stateOrSlots) {
+    var key = (Constants.RANKS && Constants.RANKS[rankKey]) ? rankKey : 'soldier';
+    if (stateOrSlots && stateOrSlots.settings && stateOrSlots.settings.rankAllowedSlots && Array.isArray(stateOrSlots.settings.rankAllowedSlots[key]) && stateOrSlots.settings.rankAllowedSlots[key].length > 0) {
+      return stateOrSlots.settings.rankAllowedSlots[key].slice();
     }
+    if (Constants.DEFAULT_RANK_ALLOWED_SLOTS && Array.isArray(Constants.DEFAULT_RANK_ALLOWED_SLOTS[key])) {
+      return Constants.DEFAULT_RANK_ALLOWED_SLOTS[key].slice();
+    }
+    var rankInfo = Constants.RANKS && Constants.RANKS[key];
+    if (rankInfo && Array.isArray(rankInfo.defaultSlots)) {
+      return rankInfo.defaultSlots.slice();
+    }
+    return Constants.SHIFT_PRESETS.all11.slice();
+  }
+
+  function getGroupAllowedSlotIds(groupKey, stateOrSlots) {
+    var key = (Constants.GROUPS && Constants.GROUPS[groupKey]) ? groupKey : 'standard';
+    if (stateOrSlots && stateOrSlots.settings && stateOrSlots.settings.groupAllowedSlots && Array.isArray(stateOrSlots.settings.groupAllowedSlots[key]) && stateOrSlots.settings.groupAllowedSlots[key].length > 0) {
+      return stateOrSlots.settings.groupAllowedSlots[key].slice();
+    }
+    if (Constants.DEFAULT_GROUP_ALLOWED_SLOTS && Array.isArray(Constants.DEFAULT_GROUP_ALLOWED_SLOTS[key])) {
+      return Constants.DEFAULT_GROUP_ALLOWED_SLOTS[key].slice();
+    }
+    return Constants.SHIFT_PRESETS.all11.slice();
+  }
+
+  function getMemberAllowedSlotIds(member, stateOrSlots) {
+    var rankKey = (member && Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
+    var groupKey = (member && Constants.GROUPS && Constants.GROUPS[member.group]) ? member.group : 'standard';
+    var rankIds = getRankAllowedSlotIds(rankKey, stateOrSlots);
+    var groupIds = getGroupAllowedSlotIds(groupKey, stateOrSlots);
+
+    var groupSet = {};
+    for (var g = 0; g < groupIds.length; g++) groupSet[groupIds[g]] = true;
+
+    var capIds = [];
+    for (var r = 0; r < rankIds.length; r++) {
+      if (groupSet[rankIds[r]]) capIds.push(rankIds[r]);
+    }
+    capIds.sort(function (a, b) { return a - b; });
+
     if (member && Array.isArray(member.allowedSlotIds) && member.allowedSlotIds.length > 0) {
       var capSet = {};
       for (var c = 0; c < capIds.length; c++) capSet[capIds[c]] = true;
@@ -101,10 +130,8 @@
           filtered.push(sid);
         }
       }
-      if (filtered.length > 0) {
-        filtered.sort(function (a, b) { return a - b; });
-        return filtered;
-      }
+      filtered.sort(function (a, b) { return a - b; });
+      return filtered;
     }
     return capIds;
   }
@@ -151,14 +178,22 @@
     if (todayISO && dateStr >= todayISO) {
       if (!isMemberAllowedSlot(member, slot.id, state)) {
         hasSlotConflict = true;
-        var rankInfo = Constants.RANKS && Constants.RANKS[member.rank];
-        var isOfficerDay = rankInfo && rankInfo.restrictedToDefault && rankInfo.defaultSlots.indexOf(slot.id) === -1;
+        var rankKey = (Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
+        var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
+        var groupKey = (Constants.GROUPS && Constants.GROUPS[member.group]) ? member.group : 'standard';
+        var groupInfo = Constants.GROUPS && Constants.GROUPS[groupKey];
+        var rankSlots = getRankAllowedSlotIds(rankKey, state);
+        var groupSlots = getGroupAllowedSlotIds(groupKey, state);
+        var cfLabel = 'Ca ' + slot.id + ' không nằm trong ca đảm nhiệm hiện tại của quân nhân';
+        if (rankSlots.indexOf(slot.id) === -1 && rankInfo) {
+          cfLabel = rankInfo.label + ' không đảm nhiệm Ca ' + slot.id + ' theo cấu hình đối tượng';
+        } else if (groupSlots.indexOf(slot.id) === -1 && groupInfo) {
+          cfLabel = groupInfo.label + ' không đảm nhiệm Ca ' + slot.id + ' theo cấu hình nhóm';
+        }
         conflicts.push({
           code: 'slot_not_allowed_future',
           shortLabel: 'Ngoài ca',
-          label: isOfficerDay
-            ? ('Sĩ quan chỉ đảm nhiệm Ca 7–Ca 11 (Ca ' + slot.id + ' không thuộc phạm vi)')
-            : ('Ca ' + slot.id + ' không nằm trong ca đảm nhiệm hiện tại của quân nhân'),
+          label: cfLabel,
           severity: 'warn'
         });
       }
@@ -243,16 +278,27 @@
     };
   }
 
-  function isFamilyExemptOnSlot(member, day, slot) {
-    if (!member || !slot) return false;
+  function getFamilyExemptReason(member, day, slot) {
+    if (!member || !slot) return null;
+    if (member.group !== 'family_even' && member.group !== 'family_odd') return null;
     var isOfficer = member.rank === 'officer';
-    if (!slot.isFamilyRestWindow && !isOfficer) return false;
-    if (member.group === 'family_even' && day % 2 === 0) return true;
-    if (member.group === 'family_odd' && day % 2 !== 0) return true;
-    return false;
+    if (slot.isFamilyRestWindow || isOfficer) {
+      if (member.group === 'family_even' && day % 2 === 0) return 'family_even';
+      if (member.group === 'family_odd' && day % 2 !== 0) return 'family_odd';
+    }
+    if (slot.isFamilyNextMorningRest) {
+      if (member.group === 'family_odd' && day % 2 === 0) return 'family_odd_next_morning';
+      if (member.group === 'family_even' && day % 2 !== 0) return 'family_even_next_morning';
+    }
+    return null;
+  }
+
+  function isFamilyExemptOnSlot(member, day, slot) {
+    return getFamilyExemptReason(member, day, slot) !== null;
   }
 
   function checkHardConstraints(params) {
+    var state = params.state || null;
     var member = params.member;
     var day = params.day;
     var slot = params.slot;
@@ -307,10 +353,20 @@
 
     var rankKey = (Constants.RANKS && Constants.RANKS[member.rank]) ? member.rank : 'soldier';
     var rankInfo = Constants.RANKS && Constants.RANKS[rankKey];
-    if (rankInfo && rankInfo.restrictedToDefault && rankInfo.defaultSlots.indexOf(slot.id) === -1) {
+    var rankAllowed = getRankAllowedSlotIds(rankKey, state);
+    var groupKey = (Constants.GROUPS && Constants.GROUPS[member.group]) ? member.group : 'standard';
+    var groupInfo = Constants.GROUPS && Constants.GROUPS[groupKey];
+    var groupAllowed = getGroupAllowedSlotIds(groupKey, state);
+
+    if (rankAllowed.indexOf(slot.id) === -1) {
       hardViolations.push({
         code: 'rank_slot_restricted',
-        label: rankInfo.label + ' chỉ đảm nhiệm Ca 7–Ca 11'
+        label: (rankInfo ? rankInfo.label : 'Đối tượng') + ' không đảm nhiệm Ca ' + slot.id
+      });
+    } else if (groupAllowed.indexOf(slot.id) === -1) {
+      hardViolations.push({
+        code: 'group_slot_restricted',
+        label: (groupInfo ? groupInfo.label : 'Nhóm') + ' không đảm nhiệm Ca ' + slot.id
       });
     } else if (Array.isArray(member.allowedSlotIds) && member.allowedSlotIds.length > 0 && member.allowedSlotIds.indexOf(slot.id) === -1) {
       hardViolations.push({
@@ -319,18 +375,27 @@
       });
     }
 
-    if (isFamilyExemptOnSlot(member, day, slot)) {
-      if (member.group === 'family_even' && day % 2 === 0) {
-        hardViolations.push({
-          code: 'family_even',
-          label: 'Miễn trực khu gia đình ngày chẵn (Ca ' + slot.id + ': ' + slot.label + ')'
-        });
-      } else if (member.group === 'family_odd' && day % 2 !== 0) {
-        hardViolations.push({
-          code: 'family_odd',
-          label: 'Miễn trực khu gia đình ngày lẻ (Ca ' + slot.id + ': ' + slot.label + ')'
-        });
-      }
+    var famExempt = getFamilyExemptReason(member, day, slot);
+    if (famExempt === 'family_even') {
+      hardViolations.push({
+        code: 'family_even',
+        label: 'Miễn trực khu gia đình ngày chẵn (Ca ' + slot.id + ': ' + slot.label + ')'
+      });
+    } else if (famExempt === 'family_odd') {
+      hardViolations.push({
+        code: 'family_odd',
+        label: 'Miễn trực khu gia đình ngày lẻ (Ca ' + slot.id + ': ' + slot.label + ')'
+      });
+    } else if (famExempt === 'family_odd_next_morning') {
+      hardViolations.push({
+        code: 'family_odd_next_morning',
+        label: 'Miễn Ca ' + slot.id + ' sáng ngày chẵn hôm sau (Khu GĐ ngày lẻ)'
+      });
+    } else if (famExempt === 'family_even_next_morning') {
+      hardViolations.push({
+        code: 'family_even_next_morning',
+        label: 'Miễn Ca ' + slot.id + ' sáng ngày lẻ hôm sau (Khu GĐ ngày chẵn)'
+      });
     }
 
     var minGapMinutes = Infinity;
@@ -339,6 +404,8 @@
     var hasConsecutiveNight = false;
     var hasPrevSameSlot = false;
     var hasNextSameSlot = false;
+    var sameSlotInWeekCount = 0;
+    var minSameSlotWeekDist = Infinity;
 
     for (var i = 0; i < memberSlots.length; i++) {
       var ex = memberSlots[i];
@@ -356,8 +423,13 @@
         hasConsecutiveNight = true;
       }
       if (ex.slot.id === slot.id) {
+        var dayDist = Math.abs(ex.day - day);
         if (ex.day === day - 1) hasPrevSameSlot = true;
         else if (ex.day === day + 1) hasNextSameSlot = true;
+        else if (dayDist >= 2 && dayDist <= 6) {
+          sameSlotInWeekCount++;
+          if (dayDist < minSameSlotWeekDist) minSameSlotWeekDist = dayDist;
+        }
       }
     }
 
@@ -391,6 +463,14 @@
       softWarnings.push({
         code: 'consecutive_same_slot',
         label: sameSlotDesc
+      });
+    }
+    if (sameSlotInWeekCount > 0) {
+      softWarnings.push({
+        code: 'same_slot_in_week',
+        count: sameSlotInWeekCount,
+        minDist: minSameSlotWeekDist,
+        label: 'Đã trực Ca ' + slot.id + ' trong tuần (' + sameSlotInWeekCount + ' lần, gần nhất cách ' + minSameSlotWeekDist + ' ngày)'
       });
     }
     if (hasConsecutiveNight) {
@@ -477,7 +557,7 @@
       var av = availability[m.id];
       totalActiveDays += av.activeDays;
 
-      var allowedIds = getMemberAllowedSlotIds(m, allSlots);
+      var allowedIds = getMemberAllowedSlotIds(m, state);
       var allowedSet = {};
       for (var al = 0; al < allowedIds.length; al++) {
         allowedSet[allowedIds[al]] = true;
@@ -501,7 +581,7 @@
         for (var asIdx = 0; asIdx < activeSlots.length; asIdx++) {
           var actSlot = activeSlots[asIdx];
           if (!allowedSet[actSlot.id]) continue;
-          if (exemptDay && actSlot.isFamilyRestWindow) continue;
+          if (isFamilyExemptOnSlot(m, d, actSlot)) continue;
           memSlotEligible[actSlot.id] += 1;
           totalEligibleDaysBySlot[actSlot.id] += 1;
           if (isWk) wkSlotDays += 1;
@@ -557,7 +637,7 @@
         name: mem.name,
         group: mem.group,
         rank: mem.rank || 'soldier',
-        allowedSlotIds: getMemberAllowedSlotIds(mem, allSlots),
+        allowedSlotIds: getMemberAllowedSlotIds(mem, state),
         eligibleDaysBySlot: memSlotElig,
         totalDaysInMonth: daysInMonth,
         rosterDays: memAv.rosterDays,
@@ -755,7 +835,7 @@
         name: m.name,
         group: m.group,
         rank: m.rank || 'soldier',
-        allowedSlotIds: getMemberAllowedSlotIds(m, allSlots),
+        allowedSlotIds: getMemberAllowedSlotIds(m, state),
         eligibleDaysBySlot: eligBySlot,
         totalActiveDays: 0,
         totalLeaveDays: 0,
@@ -882,14 +962,16 @@
     };
   }
 
-  var W_TOTAL   = 28;
-  var W_MAX     = 16;
-  var W_HOURS   = 8;
-  var W_NIGHT   = 20;
-  var W_EVE     = 10;
-  var W_DAY     = 8;
-  var W_SLOT    = 16;
-  var W_WEEKEND = 22;
+  var W_TOTAL     = 28;
+  var W_MAX       = 16;
+  var W_HOURS     = 8;
+  var W_NIGHT     = 20;
+  var W_EVE       = 10;
+  var W_DAY       = 8;
+  var W_SLOT      = 26;
+  var W_SLOT_BAND = 140;
+  var W_SLOT_ZERO = 90;
+  var W_WEEKEND   = 22;
 
   function computeSingleMemberCost(tracker, activeSlots) {
     var cost = 0;
@@ -909,8 +991,19 @@
 
     for (var s = 0; s < activeSlots.length; s++) {
       var sid = activeSlots[s].id;
-      var dSlot = tracker.slotCounts[sid] - tracker.targetBySlot[sid];
+      var cnt = tracker.slotCounts[sid] || 0;
+      var tgt = tracker.targetBySlot[sid] || 0;
+      var dSlot = cnt - tgt;
       cost += W_SLOT * dSlot * dSlot;
+
+      var absD = Math.abs(dSlot);
+      if (tgt > 0 && absD > 0.85) {
+        var over = absD - 0.85;
+        cost += W_SLOT_BAND * over * over;
+      }
+      if (cnt === 0 && tgt >= 0.8) {
+        cost += W_SLOT_ZERO;
+      }
     }
 
     var list = tracker.shifts;
@@ -919,23 +1012,52 @@
       return a.slot.startMin - b.slot.startMin;
     });
 
+    var daysBySlot = {};
+    if (tracker.boundaryShifts && tracker.boundaryShifts.length > 0) {
+      for (var bs = 0; bs < tracker.boundaryShifts.length; bs++) {
+        var bItem = tracker.boundaryShifts[bs];
+        if (!daysBySlot[bItem.slot.id]) daysBySlot[bItem.slot.id] = [];
+        daysBySlot[bItem.slot.id].push(bItem.day);
+      }
+    }
+
     for (var i = 0; i < list.length; i++) {
-      if (list[i].relaxedRest) cost += 150;
+      var curItem = list[i];
+      if (!daysBySlot[curItem.slot.id]) daysBySlot[curItem.slot.id] = [];
+      daysBySlot[curItem.slot.id].push(curItem.day);
+
+      if (curItem.relaxedRest) cost += 150;
       if (i > 0) {
         var prev = list[i - 1];
-        var curr = list[i];
+        var curr = curItem;
         if (prev.day === curr.day) {
           cost += 22;
         }
         if (prev.slot.category === 'night' && curr.slot.category === 'night' && curr.day - prev.day === 1) {
           cost += 14;
         }
-        if (prev.slot.id === curr.slot.id && curr.day - prev.day === 1) {
-          cost += 28;
-        }
         var gap = getGapMinutes(prev.day, prev.slot, curr.day, curr.slot);
         if (gap < 480) cost += 10;
         else if (gap < 720) cost += 3;
+      }
+    }
+
+    // Phạt lặp cùng khung ca trong ngày liền kề và trong cùng tuần (cửa sổ 7 ngày)
+    var slotKeys = Object.keys(daysBySlot);
+    for (var sk = 0; sk < slotKeys.length; sk++) {
+      var dArr = daysBySlot[slotKeys[sk]];
+      if (dArr.length < 2) continue;
+      dArr.sort(function (a, b) { return a - b; });
+      for (var di = 1; di < dArr.length; di++) {
+        var dDiff = dArr[di] - dArr[di - 1];
+        if (dDiff === 1) cost += 28;
+        else if (dDiff === 2) cost += 24;
+        else if (dDiff === 3) cost += 18;
+        else if (dDiff >= 4 && dDiff <= 6) cost += 12;
+
+        if (di >= 2 && (dArr[di] - dArr[di - 2]) <= 6) {
+          cost += 30;
+        }
       }
     }
 
@@ -945,11 +1067,9 @@
       var firstCurr = list[0];
       for (var bi = 0; bi < bList.length; bi++) {
         var bShift = bList[bi];
+        if (bShift.day !== 0) continue;
         if (bShift.slot.category === 'night' && firstCurr.slot.category === 'night') {
           cost += 14;
-        }
-        if (bShift.slot.id === firstCurr.slot.id) {
-          cost += 28;
         }
         var bGap = getGapMinutes(bShift.day, bShift.slot, firstCurr.day, firstCurr.slot);
         if (bGap < 480) cost += 10;
@@ -1065,11 +1185,11 @@
       var prevKeys = Object.keys(prevSchedule.entries);
       for (var pk = 0; pk < prevKeys.length; pk++) {
         var pEnt = prevSchedule.entries[prevKeys[pk]];
-        if (pEnt && pEnt.memberId && pEnt.day === prevLastDay) {
+        if (pEnt && pEnt.memberId && pEnt.day >= prevLastDay - 5 && pEnt.day <= prevLastDay) {
           var pSlot = getSlotById(pEnt.slotId, state);
           if (pSlot) {
             if (!boundaryByMember[pEnt.memberId]) boundaryByMember[pEnt.memberId] = [];
-            boundaryByMember[pEnt.memberId].push({ day: 0, slot: pSlot, relaxedRest: false });
+            boundaryByMember[pEnt.memberId].push({ day: pEnt.day - prevLastDay, slot: pSlot, relaxedRest: false });
           }
         }
       }
@@ -1201,6 +1321,7 @@
         var cand = personnel[pIdx];
         var tr = trackers[cand.id];
         var check = checkHardConstraints({
+          state: state,
           member: cand,
           day: cell.day,
           slot: cell.slot,
@@ -1232,6 +1353,7 @@
           var fCand = personnel[fIdx];
           var fTr = trackers[fCand.id];
           var fCheck = checkHardConstraints({
+            state: state,
             member: fCand,
             day: cell.day,
             slot: cell.slot,
@@ -1299,7 +1421,7 @@
     }
 
     if (assignedMutable.length > 1 && personnel.length > 1) {
-      var iterations = Math.min(2400, Math.max(900, assignedMutable.length * 8));
+      var iterations = Math.min(3000, Math.max(1200, assignedMutable.length * 10));
       var currentMaxCost = computeMaxAbsDeltaCost(trackersList);
 
       for (var it = 0; it < iterations; it++) {
@@ -1315,6 +1437,7 @@
           var trNew = trackers[newId];
 
           var chkNew = checkHardConstraints({
+            state: state,
             member: candMember,
             day: cPick.day,
             slot: cPick.slot,
@@ -1366,6 +1489,7 @@
           removeShiftFromTracker(tr2, cell2.day, cell2.slot, cell2.isWeekend);
 
           var chk1on2 = checkHardConstraints({
+            state: state,
             member: m1,
             day: cell2.day,
             slot: cell2.slot,
@@ -1376,6 +1500,7 @@
             minRestHours: minRestHours
           });
           var chk2on1 = checkHardConstraints({
+            state: state,
             member: m2,
             day: cell1.day,
             slot: cell1.slot,
@@ -1415,6 +1540,162 @@
           }
         }
       }
+
+      // Targeted Slot-Balancing Pass: kéo độ lệch từng khung ca về sát định mức (max - min <= 1)
+      var mutableBySlot = {};
+      for (var msb = 0; msb < assignedMutable.length; msb++) {
+        var mcCell = assignedMutable[msb];
+        if (!mutableBySlot[mcCell.slot.id]) mutableBySlot[mcCell.slot.id] = [];
+        mutableBySlot[mcCell.slot.id].push(mcCell);
+      }
+
+      for (var pass = 0; pass < 3; pass++) {
+        var improvedAny = false;
+        for (var asI = 0; asI < activeSlots.length; asI++) {
+          var targetSid = activeSlots[asI].id;
+          var slotCells = mutableBySlot[targetSid] || [];
+          if (slotCells.length === 0) continue;
+
+          var overList = [];
+          var underList = [];
+          for (var ti = 0; ti < trackersList.length; ti++) {
+            var tItem = trackersList[ti];
+            var tGoal = tItem.targetBySlot[targetSid] || 0;
+            if (tGoal <= 0) continue;
+            var tDiff = (tItem.slotCounts[targetSid] || 0) - tGoal;
+            if (tDiff > 0.55) overList.push({ tr: tItem, diff: tDiff });
+            else if (tDiff < -0.55 || ((tItem.slotCounts[targetSid] || 0) === 0 && tGoal >= 0.8)) {
+              underList.push({ tr: tItem, diff: tDiff });
+            }
+          }
+          if (overList.length === 0 || underList.length === 0) continue;
+          overList.sort(function (a, b) { return b.diff - a.diff; });
+          underList.sort(function (a, b) { return a.diff - b.diff; });
+
+          for (var oi = 0; oi < overList.length; oi++) {
+            var trHi = overList[oi].tr;
+            var fixedThisHi = false;
+            for (var ui = 0; ui < underList.length && !fixedThisHi; ui++) {
+              var trLo = underList[ui].tr;
+              if (trHi.memberId === trLo.memberId) continue;
+
+              // 1) Thử Move trực tiếp 1 ô của targetSid từ trHi -> trLo
+              for (var sc = 0; sc < slotCells.length && !fixedThisHi; sc++) {
+                var hiCell = slotCells[sc];
+                var hiEnt = newEntries[hiCell.key];
+                if (!hiEnt || hiEnt.memberId !== trHi.memberId) continue;
+
+                var chkLo = checkHardConstraints({
+                  state: state,
+                  member: trLo.member,
+                  day: hiCell.day,
+                  slot: hiCell.slot,
+                  year: year,
+                  month: month,
+                  absences: absences,
+                  memberSlots: getTrackerAllShiftsForCheck(trLo),
+                  minRestHours: minRestHours
+                });
+                if (chkLo.hardViolations.length > 0) continue;
+
+                var bMove = trHi.individualCost + trLo.individualCost + currentMaxCost;
+                var prevRel = hiEnt.relaxedRest;
+                removeShiftFromTracker(trHi, hiCell.day, hiCell.slot, hiCell.isWeekend);
+                addShiftToTracker(trLo, hiCell.day, hiCell.slot, false, hiCell.isWeekend);
+                var cHiM = computeSingleMemberCost(trHi, activeSlots);
+                var cLoM = computeSingleMemberCost(trLo, activeSlots);
+                var mMax = computeMaxAbsDeltaCost(trackersList);
+                if (cHiM + cLoM + mMax < bMove - 1e-6) {
+                  trHi.individualCost = cHiM;
+                  trLo.individualCost = cLoM;
+                  currentMaxCost = mMax;
+                  hiEnt.memberId = trLo.memberId;
+                  hiEnt.relaxedRest = false;
+                  fixedThisHi = true;
+                  improvedAny = true;
+                } else {
+                  removeShiftFromTracker(trLo, hiCell.day, hiCell.slot, hiCell.isWeekend);
+                  addShiftToTracker(trHi, hiCell.day, hiCell.slot, prevRel, hiCell.isWeekend);
+                }
+              }
+
+              // 2) Thử Cross-slot Swap: đổi (day1, targetSid) của trHi lấy (day2, otherSlot) của trLo
+              if (!fixedThisHi) {
+                for (var sc2 = 0; sc2 < slotCells.length && !fixedThisHi; sc2++) {
+                  var cHi = slotCells[sc2];
+                  var eHi = newEntries[cHi.key];
+                  if (!eHi || eHi.memberId !== trHi.memberId) continue;
+
+                  for (var lc = 0; lc < assignedMutable.length && !fixedThisHi; lc++) {
+                    var cLo = assignedMutable[lc];
+                    if (cLo.slot.id === targetSid) continue;
+                    var eLo = newEntries[cLo.key];
+                    if (!eLo || eLo.memberId !== trLo.memberId) continue;
+
+                    var bSw = trHi.individualCost + trLo.individualCost + currentMaxCost;
+                    var rHi = eHi.relaxedRest;
+                    var rLo = eLo.relaxedRest;
+                    removeShiftFromTracker(trHi, cHi.day, cHi.slot, cHi.isWeekend);
+                    removeShiftFromTracker(trLo, cLo.day, cLo.slot, cLo.isWeekend);
+
+                    var chkHiOnLo = checkHardConstraints({
+                      state: state,
+                      member: trHi.member,
+                      day: cLo.day,
+                      slot: cLo.slot,
+                      year: year,
+                      month: month,
+                      absences: absences,
+                      memberSlots: getTrackerAllShiftsForCheck(trHi),
+                      minRestHours: minRestHours
+                    });
+                    var chkLoOnHi = checkHardConstraints({
+                      state: state,
+                      member: trLo.member,
+                      day: cHi.day,
+                      slot: cHi.slot,
+                      year: year,
+                      month: month,
+                      absences: absences,
+                      memberSlots: getTrackerAllShiftsForCheck(trLo),
+                      minRestHours: minRestHours
+                    });
+
+                    if (chkHiOnLo.hardViolations.length > 0 || chkLoOnHi.hardViolations.length > 0) {
+                      addShiftToTracker(trHi, cHi.day, cHi.slot, rHi, cHi.isWeekend);
+                      addShiftToTracker(trLo, cLo.day, cLo.slot, rLo, cLo.isWeekend);
+                      continue;
+                    }
+
+                    addShiftToTracker(trHi, cLo.day, cLo.slot, false, cLo.isWeekend);
+                    addShiftToTracker(trLo, cHi.day, cHi.slot, false, cHi.isWeekend);
+                    var nCHi = computeSingleMemberCost(trHi, activeSlots);
+                    var nCLo = computeSingleMemberCost(trLo, activeSlots);
+                    var nMax = computeMaxAbsDeltaCost(trackersList);
+                    if (nCHi + nCLo + nMax < bSw - 1e-6) {
+                      trHi.individualCost = nCHi;
+                      trLo.individualCost = nCLo;
+                      currentMaxCost = nMax;
+                      eHi.memberId = trLo.memberId;
+                      eLo.memberId = trHi.memberId;
+                      eHi.relaxedRest = false;
+                      eLo.relaxedRest = false;
+                      fixedThisHi = true;
+                      improvedAny = true;
+                    } else {
+                      removeShiftFromTracker(trHi, cLo.day, cLo.slot, cLo.isWeekend);
+                      removeShiftFromTracker(trLo, cHi.day, cHi.slot, cHi.isWeekend);
+                      addShiftToTracker(trHi, cHi.day, cHi.slot, rHi, cHi.isWeekend);
+                      addShiftToTracker(trLo, cLo.day, cLo.slot, rLo, cLo.isWeekend);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        if (!improvedAny) break;
+      }
     }
 
     var finalStats = computeFairnessStats({
@@ -1442,10 +1723,13 @@
     getPrevMonth: getPrevMonth,
     getAbsInterval: getAbsInterval,
     getGapMinutes: getGapMinutes,
+    getRankAllowedSlotIds: getRankAllowedSlotIds,
+    getGroupAllowedSlotIds: getGroupAllowedSlotIds,
     getMemberAllowedSlotIds: getMemberAllowedSlotIds,
     isMemberAllowedSlot: isMemberAllowedSlot,
     auditScheduleCell: auditScheduleCell,
     computeGroupFairnessSummary: computeGroupFairnessSummary,
+    getFamilyExemptReason: getFamilyExemptReason,
     isFamilyExemptOnSlot: isFamilyExemptOnSlot,
     checkHardConstraints: checkHardConstraints,
     computeFairnessStats: computeFairnessStats,

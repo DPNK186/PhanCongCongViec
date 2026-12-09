@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.7.0 · ĐPNE03</p>
+            <p class="brand-subtitle">v1.8.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -122,6 +122,14 @@
             </label>
           </div>
           <div class="toolbar-right">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-daily-view" title="Xem lịch gác chi tiết trong 1 ngày (tối ưu mobile)">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><rect x="8" y="13" width="8" height="5" rx="1"/></svg>
+              <span>Xem theo ngày</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-orientation" aria-pressed="false" title="Chuyển đổi hướng bảng: Ngày dọc/Ca ngang ↔ Ca dọc/Ngày ngang">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+              <span>Ca dọc</span>
+            </button>
             <button type="button" class="btn btn-outline btn-sm" id="btn-swap-mode" aria-pressed="false">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon" aria-hidden="true" focusable="false"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
               <span>Đổi ca (2 click)</span>
@@ -233,24 +241,29 @@
       <!-- TAB 3: OPEN ROSTER, EXPANDABLE ABSENCES & EXPANDABLE SETTINGS -->
       <section id="panel-personnel" class="tab-panel">
         <div class="grid-two-col">
-          <!-- ROSTER MANAGER (Form thêm ẩn mặc định, bung khi bấm + Thêm quân nhân) -->
-          <div class="card grid-span-2">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Danh sách quân nhân</h2>
-                <p class="card-desc">Thêm, bớt quân nhân và đặt ngày bắt đầu hoặc kết thúc gác.</p>
-              </div>
-              <div class="toolbar-right">
+          <!-- ROSTER MANAGER (Mặc định thu gọn, mở rộng khi cần) -->
+          <details id="card-personnel-details" class="card grid-span-2 collapsible-card">
+            <summary class="collapsible-summary">
+              <div class="collapsible-title-wrap">
+                <span class="card-title">Danh sách quân nhân</span>
                 <div id="roster-summary-badges" class="badge-row"></div>
-                <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-member" aria-expanded="false" aria-controls="form-add-member">+ Thêm quân nhân</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-batch-edit" aria-pressed="false">Sửa nhanh trên bảng</button>
-                <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-toggle-show-deleted" aria-pressed="false">Hiện đã xóa (0)</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-personnel-csv">Xuất CSV</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-import-personnel-csv">Nhập CSV</button>
-                <input type="file" id="input-import-personnel-csv" accept=".csv,text/csv" hidden>
-                <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-default-roster">Mặc định 13</button>
               </div>
-            </div>
+              <span class="collapsible-chevron" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><polyline points="6 9 12 15 18 9"/></svg></span>
+            </summary>
+
+            <div class="collapsible-body">
+              <div class="panel-toolbar" style="margin-bottom:10px">
+                <p class="card-desc" style="margin:0">Thêm, bớt quân nhân và đặt ngày bắt đầu hoặc kết thúc gác.</p>
+                <div class="toolbar-right">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-toggle-add-member" aria-expanded="false" aria-controls="form-add-member">+ Thêm quân nhân</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-batch-edit" aria-pressed="false">Sửa nhanh trên bảng</button>
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-toggle-show-deleted" aria-pressed="false">Hiện đã xóa (0)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-export-personnel-csv">Xuất CSV</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-import-personnel-csv">Nhập CSV</button>
+                  <input type="file" id="input-import-personnel-csv" accept=".csv,text/csv" hidden>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-default-roster">Mặc định 13</button>
+                </div>
+              </div>
 
             <form id="form-add-member" class="inline-form hidden">
               <div class="form-field">
@@ -298,7 +311,8 @@
 
             <div id="batch-edit-bar" class="batch-edit-bar hidden" role="region" aria-label="Thanh lưu sửa hàng loạt"></div>
             <div id="personnel-table-container" class="table-scroll-wrap"></div>
-          </div>
+            </div>
+          </details>
 
           <!-- EXPANDABLE ABSENCES MANAGER -->
           <details id="card-absences-details" class="card collapsible-card">
@@ -385,6 +399,16 @@
               </div>
 
               <div id="slot-checkboxes-container" class="slot-editor-list"></div>
+
+              <div class="settings-divider"></div>
+              <div class="rank-group-header">
+                <div>
+                  <h3 class="settings-subtitle">Điều chỉnh ca đảm nhiệm theo Đối tượng &amp; Nhóm</h3>
+                  <p class="card-desc" style="margin:2px 0 0">Tích chọn các ca được phép gác cho từng Đối tượng và Nhóm Khu GĐ. Ca hiệu lực của mỗi quân nhân là phần giao với tùy chỉnh riêng.</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline" id="btn-reset-rank-group-slots">Mặc định ca nhóm</button>
+              </div>
+              <div id="rank-group-slots-container" class="table-scroll-wrap rank-group-matrix-wrap"></div>
 
               <div class="settings-divider"></div>
               <div class="form-row-2">

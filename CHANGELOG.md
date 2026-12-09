@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0] - 2026-12-09
+
+### Công bằng chặt theo khung ca, Chống lặp ca trong tuần, Tích chọn ca Đối tượng/Nhóm & Modal Xem theo ngày
+- **Chống lặp cùng ca trong tuần & Siết công bằng từng khung ca `max - min ≤ 1` (`js/scheduler.js`, `js/advisory.js`):**
+  - Bổ sung hình phạt khoảng cách gần khi lặp lại cùng một khung ca trong cửa sổ 7 ngày (kể cả qua ranh giới 6 ngày cuối tháng trước) trong bộ tối ưu tự động và hạ điểm ưu tiên kèm cảnh báo `same_slot_in_week` trong hộp thoại gợi ý thay ca.
+  - Tăng trọng số cân bằng theo từng khung giờ (`W_SLOT`), thêm phạt vượt biên phi tuyến (`W_SLOT_BAND`) và phạt 0 ca khi có định mức (`W_SLOT_ZERO`), kết hợp vòng **Targeted Slot-Balancing Pass** (chuyển trực tiếp & hoán đổi chéo khung ca) giúp thu hẹp chênh lệch từng ca giữa các quân nhân cùng nhóm/định mức xuống `≤ 1`.
+- **Ma trận tích chọn ca theo Đối tượng & Nhóm + Miễn Ca 1 sáng hôm sau cho Khu GĐ (`js/constants.js`, `js/state.js`, `js/scheduler.js`, `js/ui.js`, `js/app.js`, `index.html`):**
+  - Thêm ma trận tích chọn `6 × 11` trong *Cấu hình ca trực* cho phép điều chỉnh ca đảm nhiệm cho từng Đối tượng (`Sĩ quan`, `QNCN`, `Chiến sĩ`) và từng Nhóm (`GĐ Chẵn`, `GĐ Lẻ`, `Tiêu chuẩn`), lưu đồng bộ qua Google Drive.
+  - Mặc định **Khu GĐ ngày lẻ** miễn thêm **Ca 1 ngày chẵn hôm sau** và **Khu GĐ ngày chẵn** miễn thêm **Ca 1 ngày lẻ hôm sau** (cấu hình linh hoạt qua cờ `isFamilyNextMorningRest`, kèm migration `familyNextMorningV3Migrated` cho dữ liệu cũ và tự quy đổi định mức Ca 1).
+- **Xoay bảng Lịch gác, Danh sách Cảnh báo tương tác & Modal Xem theo ngày (`index.html`, `js/ui.js`, `js/app.js`, `css/styles.css`):**
+  - Thêm nút chuyển đổi hướng bảng tại Tab `1. Lịch gác` (**Ngày dọc / Ca ngang** ↔ **Ca dọc / Ngày ngang**), giữ nền đặc chống chồng chữ trên mobile và lưu lại trong `state.settings.scheduleOrientation` (bền vững khi tắt máy và đồng bộ Google Drive).
+  - Biến thẻ KPI **Cảnh báo** (và banner xung đột) thành phím bấm mở danh sách toàn bộ cảnh báo trong tháng; bấm từng mục mở ngay modal chọn người thay thế của đúng ca đó ngày đó.
+  - Thêm nút **Xem theo ngày** mở modal 1 ngày (mặc định Hôm nay, hỗ trợ chuyển ngày trước/sau/chọn ngày) hiển thị Ca dọc gọn gàng tối ưu trên 1 trang mobile, bấm trực tiếp vào từng ca để chỉnh sửa.
+  - Đặt khối *Danh sách quân nhân* trong Tab `3. Quản lý` ở trạng thái thu gọn (`collapse`) mặc định và lược gọn phần mô tả dài dòng tại thẻ *Kết nối Google Drive*.
+- **PWA & Kiểm thử:** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.8.0` và mở rộng `tests/verify.js` lên **45/45 PASS**.
+
 ## [1.7.0] - 2026-12-08
 
 ### Cảnh báo xung đột trực tiếp, Tổng hợp theo Section & Cá nhân, Modal 3 Section & Công cụ Deploy

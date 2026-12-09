@@ -35,9 +35,9 @@
         var prevKeys = Object.keys(prevSch.entries);
         for (var pk = 0; pk < prevKeys.length; pk++) {
           var pEnt = prevSch.entries[prevKeys[pk]];
-          if (pEnt && pEnt.memberId === memberId && pEnt.day === prevLastDay) {
+          if (pEnt && pEnt.memberId === memberId && pEnt.day >= prevLastDay - 5 && pEnt.day <= prevLastDay) {
             var pSlot = Scheduler.getSlotById(pEnt.slotId, state);
-            if (pSlot) list.push({ day: 0, slot: pSlot });
+            if (pSlot) list.push({ day: pEnt.day - prevLastDay, slot: pSlot });
           }
         }
       }
@@ -80,6 +80,7 @@
     var memberSlots = getMemberShiftsExcluding(state, entries, memberId, [targetKey], year, month);
 
     var check = Scheduler.checkHardConstraints({
+      state: state,
       member: member,
       day: day,
       slot: slot,
@@ -143,6 +144,7 @@
     var shiftsB = getMemberShiftsExcluding(state, entries, memberB.id, [keyA, keyB], year, month);
 
     var checkAonB = Scheduler.checkHardConstraints({
+      state: state,
       member: memberA,
       day: cellB.day,
       slot: slotB,
@@ -153,6 +155,7 @@
       minRestHours: minRestHours
     });
     var checkBonA = Scheduler.checkHardConstraints({
+      state: state,
       member: memberB,
       day: cellA.day,
       slot: slotA,
@@ -224,7 +227,10 @@
     switch (v.code) {
       case 'family_even': return 'Miễn GĐ chẵn';
       case 'family_odd': return 'Miễn GĐ lẻ';
-      case 'rank_slot_restricted': return 'SQ chỉ Ca 7–11';
+      case 'family_even_next_morning': return 'Miễn GĐ chẵn (hôm sau)';
+      case 'family_odd_next_morning': return 'Miễn GĐ lẻ (hôm sau)';
+      case 'rank_slot_restricted': return 'Đối tượng không gác Ca ' + (slot ? slot.id : '');
+      case 'group_slot_restricted': return 'Nhóm không gác Ca ' + (slot ? slot.id : '');
       case 'slot_not_allowed': return 'Không gác Ca ' + (slot ? slot.id : '');
       case 'overlap': return 'Trùng giờ';
       case 'min_rest_gap': return 'Nghỉ < ' + minRestHours + 'h';
@@ -241,6 +247,7 @@
 
   var NOT_ASSIGNED_CODES = {
     rank_slot_restricted: true,
+    group_slot_restricted: true,
     slot_not_allowed: true,
     inactive: true,
     deleted: true,
@@ -322,6 +329,7 @@
       var mStat = stats.memberMap[member.id];
       var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey], year, month);
       var check = Scheduler.checkHardConstraints({
+        state: state,
         member: member,
         day: day,
         slot: slot,
@@ -447,11 +455,18 @@
       var restBonus = Math.min(12, restHours) * 0.5;
 
       var softPenalty = 0;
+      var weekSameSlotWarn = null;
       for (var sw = 0; sw < check.softWarnings.length; sw++) {
-        var code = check.softWarnings[sw].code;
+        var swItem = check.softWarnings[sw];
+        var code = swItem.code;
         if (code === 'same_day_multiple') softPenalty += 22;
         else if (code === 'consecutive_night') softPenalty += 15;
         else if (code === 'short_recovery') softPenalty += 8;
+        else if (code === 'same_slot_in_week') {
+          weekSameSlotWarn = swItem;
+          var wCnt = swItem.count || 1;
+          softPenalty += 18 * wCnt + (swItem.minDist && swItem.minDist <= 3 ? 6 : 0);
+        }
       }
 
       var rawScore = 50
@@ -500,7 +515,8 @@
       }
 
       var shortReason = completionPct + '% ĐM'
-        + (check.softWarnings.length > 0 ? ' · ' + check.softWarnings.length + ' lưu ý' : '');
+        + (weekSameSlotWarn ? ' · Đã gác Ca ' + slot.id + ' tuần này' : '')
+        + (check.softWarnings.length > (weekSameSlotWarn ? 1 : 0) ? ' · +' + (check.softWarnings.length - (weekSameSlotWarn ? 1 : 0)) + ' lưu ý' : '');
 
       eligible.push({
         member: member,

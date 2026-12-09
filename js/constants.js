@@ -14,9 +14,9 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.7.0';
+  var APP_VERSION = '1.8.0';
   var APP_AUTHOR = 'ĐPNE03';
-  var APP_RELEASE_DATE = '2026-12-08';
+  var APP_RELEASE_DATE = '2026-12-09';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
 
   var STORAGE_KEY = 'guard_scheduler_state_v2';
@@ -29,14 +29,14 @@
       id: 'family_even',
       label: 'Khu GĐ ngày chẵn',
       shortLabel: 'GĐ Chẵn',
-      description: 'Miễn trực khung 15:30–06:00 sáng hôm sau (Ca 5–Ca 11) vào ngày chẵn (ngày % 2 === 0)',
+      description: 'Miễn trực Ca 5–Ca 11 vào ngày chẵn và miễn thêm Ca 1 sáng ngày lẻ hôm sau',
       badgeClass: 'badge-even'
     },
     family_odd: {
       id: 'family_odd',
       label: 'Khu GĐ ngày lẻ',
       shortLabel: 'GĐ Lẻ',
-      description: 'Miễn trực khung 15:30–06:00 sáng hôm sau (Ca 5–Ca 11) vào ngày lẻ (ngày % 2 !== 0)',
+      description: 'Miễn trực Ca 5–Ca 11 vào ngày lẻ và miễn thêm Ca 1 sáng ngày chẵn hôm sau',
       badgeClass: 'badge-odd'
     },
     standard: {
@@ -91,17 +91,17 @@
    * Người dùng có thể tùy chỉnh startTime / endTime / category / isFamilyRestWindow trong Cấu hình ca.
    */
   var TIME_SLOTS = [
-    { id: 1,  startTime: '06:00', endTime: '09:00', label: '06:00 - 09:00', shortLabel: '06h-09h',     hours: 3.0, category: 'day',     startMin: 360,  endMin: 540,  isFamilyRestWindow: false },
-    { id: 2,  startTime: '09:00', endTime: '11:30', label: '09:00 - 11:30', shortLabel: '09h-11h30',   hours: 2.5, category: 'day',     startMin: 540,  endMin: 690,  isFamilyRestWindow: false },
-    { id: 3,  startTime: '11:30', endTime: '13:30', label: '11:30 - 13:30', shortLabel: '11h30-13h30', hours: 2.0, category: 'day',     startMin: 690,  endMin: 810,  isFamilyRestWindow: false },
-    { id: 4,  startTime: '13:30', endTime: '15:30', label: '13:30 - 15:30', shortLabel: '13h30-15h30', hours: 2.0, category: 'day',     startMin: 810,  endMin: 930,  isFamilyRestWindow: false },
-    { id: 5,  startTime: '15:30', endTime: '18:00', label: '15:30 - 18:00', shortLabel: '15h30-18h',   hours: 2.5, category: 'evening', startMin: 930,  endMin: 1080, isFamilyRestWindow: true  },
-    { id: 6,  startTime: '18:00', endTime: '21:30', label: '18:00 - 21:30', shortLabel: '18h-21h30',   hours: 3.5, category: 'evening', startMin: 1080, endMin: 1290, isFamilyRestWindow: true  },
-    { id: 7,  startTime: '21:30', endTime: '23:30', label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night',   startMin: 1290, endMin: 1410, isFamilyRestWindow: true  },
-    { id: 8,  startTime: '23:30', endTime: '01:00', label: '23:30 - 01:00', shortLabel: '23h30-01h',   hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: true  },
-    { id: 9,  startTime: '01:00', endTime: '02:30', label: '01:00 - 02:30', shortLabel: '01h-02h30',   hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: true  },
-    { id: 10, startTime: '02:30', endTime: '04:00', label: '02:30 - 04:00', shortLabel: '02h30-04h',   hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: true  },
-    { id: 11, startTime: '04:00', endTime: '06:00', label: '04:00 - 06:00', shortLabel: '04h-06h',     hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: true  }
+    { id: 1,  startTime: '06:00', endTime: '09:00', label: '06:00 - 09:00', shortLabel: '06h-09h',     hours: 3.0, category: 'day',     startMin: 360,  endMin: 540,  isFamilyRestWindow: false, isFamilyNextMorningRest: true  },
+    { id: 2,  startTime: '09:00', endTime: '11:30', label: '09:00 - 11:30', shortLabel: '09h-11h30',   hours: 2.5, category: 'day',     startMin: 540,  endMin: 690,  isFamilyRestWindow: false, isFamilyNextMorningRest: false },
+    { id: 3,  startTime: '11:30', endTime: '13:30', label: '11:30 - 13:30', shortLabel: '11h30-13h30', hours: 2.0, category: 'day',     startMin: 690,  endMin: 810,  isFamilyRestWindow: false, isFamilyNextMorningRest: false },
+    { id: 4,  startTime: '13:30', endTime: '15:30', label: '13:30 - 15:30', shortLabel: '13h30-15h30', hours: 2.0, category: 'day',     startMin: 810,  endMin: 930,  isFamilyRestWindow: false, isFamilyNextMorningRest: false },
+    { id: 5,  startTime: '15:30', endTime: '18:00', label: '15:30 - 18:00', shortLabel: '15h30-18h',   hours: 2.5, category: 'evening', startMin: 930,  endMin: 1080, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 6,  startTime: '18:00', endTime: '21:30', label: '18:00 - 21:30', shortLabel: '18h-21h30',   hours: 3.5, category: 'evening', startMin: 1080, endMin: 1290, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 7,  startTime: '21:30', endTime: '23:30', label: '21:30 - 23:30', shortLabel: '21h30-23h30', hours: 2.0, category: 'night',   startMin: 1290, endMin: 1410, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 8,  startTime: '23:30', endTime: '01:00', label: '23:30 - 01:00', shortLabel: '23h30-01h',   hours: 1.5, category: 'night',   startMin: 1410, endMin: 1500, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 9,  startTime: '01:00', endTime: '02:30', label: '01:00 - 02:30', shortLabel: '01h-02h30',   hours: 1.5, category: 'night',   startMin: 1500, endMin: 1590, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 10, startTime: '02:30', endTime: '04:00', label: '02:30 - 04:00', shortLabel: '02h30-04h',   hours: 1.5, category: 'night',   startMin: 1590, endMin: 1680, isFamilyRestWindow: true,  isFamilyNextMorningRest: false },
+    { id: 11, startTime: '04:00', endTime: '06:00', label: '04:00 - 06:00', shortLabel: '04h-06h',     hours: 2.0, category: 'night',   startMin: 1680, endMin: 1800, isFamilyRestWindow: true,  isFamilyNextMorningRest: false }
   ];
 
   var SHIFT_PRESETS = {
@@ -171,13 +171,29 @@
 
   var WEEKDAY_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
+  var DEFAULT_RANK_ALLOWED_SLOTS = {
+    officer: [7, 8, 9, 10, 11],
+    nco: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    soldier: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  };
+
+  var DEFAULT_GROUP_ALLOWED_SLOTS = {
+    family_even: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    family_odd: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    standard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  };
+
   var DEFAULT_SETTINGS = {
     activeSlotIds: SHIFT_PRESETS.all11.slice(),
     customSlots: JSON.parse(JSON.stringify(TIME_SLOTS)),
+    rankAllowedSlots: JSON.parse(JSON.stringify(DEFAULT_RANK_ALLOWED_SLOTS)),
+    groupAllowedSlots: JSON.parse(JSON.stringify(DEFAULT_GROUP_ALLOWED_SLOTS)),
+    scheduleOrientation: 'rows_days',
     minRestHours: 4,
     maxShiftsPerDay: 1,
     theme: 'light',
-    familyRestV2Migrated: true
+    familyRestV2Migrated: true,
+    familyNextMorningV3Migrated: true
   };
 
   /**
@@ -215,6 +231,8 @@
     PERSONNEL_STATUSES: PERSONNEL_STATUSES,
     PERSONNEL_EXTRA_FIELDS: PERSONNEL_EXTRA_FIELDS,
     WEEKDAY_VI: WEEKDAY_VI,
+    DEFAULT_RANK_ALLOWED_SLOTS: DEFAULT_RANK_ALLOWED_SLOTS,
+    DEFAULT_GROUP_ALLOWED_SLOTS: DEFAULT_GROUP_ALLOWED_SLOTS,
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     SYNC_CONFIG: SYNC_CONFIG
   };

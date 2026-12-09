@@ -1,10 +1,15 @@
-# Lịch Gác (v1.7.0 · ĐPNE03)
+# Lịch Gác (v1.8.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.7.0)
+## 1. Tính năng nổi bật (v1.8.0)
+
+- **Tối ưu công bằng chặt theo từng khung ca, chống lặp ca trong tuần & Giao diện tác nghiệp linh hoạt (v1.8.0):**
+  - **Chống lặp cùng ca trong tuần & Siết công bằng `max - min ≤ 1`:** Bổ sung phạt lặp cùng khung ca trong cửa sổ 7 ngày (kể cả qua ranh giới chuyển tháng) cho cả phân công tự động và gợi ý thay ca (`Advisory`), kết hợp phạt vượt biên định mức và vòng **Targeted Slot-Balancing Pass** (chuyển trực tiếp + hoán đổi chéo khung ca) giúp thu hẹp chênh lệch từng ca giữa các quân nhân cùng nhóm/định mức.
+  - **Ma trận tích chọn ca theo Đối tượng & Nhóm + Miễn Ca 1 sáng hôm sau cho Khu GĐ:** Cho phép tích chọn ca đảm nhiệm trực tiếp cho từng Đối tượng (`SQ / QNCN / CS`) và từng Nhóm (`GĐ Chẵn / GĐ Lẻ / Tiêu chuẩn`) trong Cấu hình ca; mặc định **Khu GĐ ngày lẻ** miễn thêm **Ca 1 ngày chẵn hôm sau** và **Khu GĐ ngày chẵn** miễn thêm **Ca 1 ngày lẻ hôm sau** (tùy chỉnh được qua cờ `Miễn GĐ hôm sau`).
+  - **Xoay bảng Lịch gác (`Ca dọc · Ngày ngang`) & Xem lịch gác theo ngày:** Bổ sung nút xoay bảng tại Tab `1. Lịch gác` (lưu cục bộ và đồng bộ Google Drive), nút **Xem theo ngày** mở modal 1 ngày theo Ca dọc tối ưu gọn trên 1 trang mobile, thẻ KPI **Cảnh báo** bấm mở danh sách cảnh báo để chọn thay thế ngay, thu gọn mặc định *Danh sách quân nhân* ở Tab `3. Quản lý`, và rút gọn thẻ *Kết nối Google Drive*.
 
 - **Cảnh báo xung đột trực tiếp, Tổng hợp theo Section & Cá nhân so sánh tháng trước (v1.7.0):**
   - **Tự cảnh báo trên Ma trận Lịch gác:** Tự động nổi viền cảnh báo khi ca đã phân bị trùng lịch Nghỉ phép/Công tác (cả ngày đã qua lẫn tương lai) hoặc không nằm trong ca đảm nhiệm mới (tính từ ngày hôm nay trở đi, không cảnh báo ngày đã qua), kèm banner tóm tắt xung đột.
