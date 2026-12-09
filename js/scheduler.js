@@ -877,7 +877,7 @@
       var bySlot = {};
       var eligBySlot = {};
       for (var s = 0; s < allSlots.length; s++) {
-        bySlot[allSlots[s].id] = { count: 0, hours: 0, dates: [] };
+        bySlot[allSlots[s].id] = { count: 0, hours: 0, dates: [], isoDates: [] };
         eligBySlot[allSlots[s].id] = 0;
       }
       var row = {
@@ -948,6 +948,7 @@
           var dList = ms.bySlot[sid].days;
           for (var di = 0; di < dList.length; di++) {
             targetRow.bySlot[sid].dates.push(State.pad2(dList[di]) + '/' + State.pad2(parsed.month));
+            targetRow.bySlot[sid].isoDates.push(State.formatDateISO(parsed.year, parsed.month, dList[di]));
           }
         }
       }

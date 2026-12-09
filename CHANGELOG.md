@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.2] - 2026-12-09
+
+### Tách Đã trực / Dự kiến trong Chi tiết khung giờ & Gợi ý thay ca theo mốc ngày cắt gác
+- **Modal Chi tiết trực theo khung giờ (`js/scheduler.js`, `js/ui.js`, `js/app.js`):** Bổ sung `isoDates` và đối chiếu với ngày hôm nay để tách riêng 2 nhóm **Ngày đã trực** (`≤ hôm nay`) và **Ngày sẽ trực · Dự kiến** (`> hôm nay`) kèm tóm tắt số lượng từng nhóm ngay cả khi đang xem cả tháng hoặc tích lũy.
+- **Gợi ý thay ca chính xác theo mốc ngày đang cắt gác (`js/advisory.js`):** Khi sửa 1 ca cụ thể ngày `D`, bộ gợi ý bỏ qua toàn bộ các ca tương lai **chưa khóa** (`day > D && !locked`) và chấm điểm ưu tiên dựa trên lũy kế **tháng liền trước** (nếu đã lưu lịch) **+ tháng hiện tại đến hết ngày `D`**.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.9.2` và mở rộng `tests/verify.js` lên **47/47 PASS**.
+
 ## [1.9.1] - 2026-12-09
 
 ### Sửa lệch tự động cuộn Hôm nay, tối ưu Mobile & chống lệch cache PWA

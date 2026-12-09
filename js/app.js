@@ -579,7 +579,8 @@
           slotLabel: detailCell.getAttribute('data-slot-label'),
           count: detailCell.getAttribute('data-count'),
           hours: detailCell.getAttribute('data-hours'),
-          dates: detailCell.getAttribute('data-dates')
+          dates: detailCell.getAttribute('data-dates'),
+          isoDates: detailCell.getAttribute('data-iso-dates')
         });
       }
     });
@@ -593,7 +594,8 @@
         slotLabel: detailCell.getAttribute('data-slot-label'),
         count: detailCell.getAttribute('data-count'),
         hours: detailCell.getAttribute('data-hours'),
-        dates: detailCell.getAttribute('data-dates')
+        dates: detailCell.getAttribute('data-dates'),
+        isoDates: detailCell.getAttribute('data-iso-dates')
       });
     });
 

@@ -21,11 +21,12 @@
 })(typeof self !== 'undefined' ? self : this, function (Constants, State, Scheduler) {
   'use strict';
 
-  function getMemberShiftsExcluding(state, entries, memberId, excludeKeys, year, month) {
+  function getMemberShiftsExcluding(state, entries, memberId, excludeKeys, year, month, ignoreUnlockedAfterDay) {
     var excluded = {};
     if (Array.isArray(excludeKeys)) {
       for (var i = 0; i < excludeKeys.length; i++) excluded[excludeKeys[i]] = true;
     }
+    var hasCutoff = typeof ignoreUnlockedAfterDay === 'number' && ignoreUnlockedAfterDay > 0;
     var list = [];
     if (year && month && state && state.schedules) {
       var prevInfo = Scheduler.getPrevMonth ? Scheduler.getPrevMonth(year, month) : (month <= 1 ? { year: year - 1, month: 12 } : { year: year, month: month - 1 });
@@ -48,6 +49,7 @@
       if (excluded[key]) continue;
       var ent = entries[key];
       if (!ent || ent.memberId !== memberId) continue;
+      if (hasCutoff && ent.day > ignoreUnlockedAfterDay && !ent.locked) continue;
       var slot = Scheduler.getSlotById(ent.slotId, state);
       if (slot) list.push({ day: ent.day, slot: slot });
     }
@@ -255,7 +257,7 @@
     after_end: true
   };
 
-  function buildFullDetailItems(hardViolations, softWarnings, mStat, minGapMinutes) {
+  function buildFullDetailItems(hardViolations, softWarnings, mStat, minGapMinutes, scopeLabel) {
     var items = [];
     for (var i = 0; i < hardViolations.length; i++) {
       items.push({ kind: 'hard', text: hardViolations[i].label });
@@ -272,13 +274,13 @@
         : ((minGapMinutes / 60).toFixed(1) + 'h');
       items.push({
         kind: 'info',
-        text: 'Tải trực tháng: ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%) · Nghỉ gần nhất: ' + restTxt
+        text: (scopeLabel || 'Tải trực') + ': ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%) · Nghỉ gần nhất: ' + restTxt
       });
     }
     return items;
   }
 
-  function formatFullRationale(prefix, hardViolations, softWarnings, mStat, minGapMinutes) {
+  function formatFullRationale(prefix, hardViolations, softWarnings, mStat, minGapMinutes, scopeLabel) {
     var parts = [];
     if (hardViolations.length > 0) {
       parts.push(prefix + ': ' + hardViolations.map(function (v) { return v.label; }).join('; ') + '.');
@@ -293,7 +295,7 @@
         ? Math.round((mStat.actualShifts / mStat.targetShifts) * 100)
         : (mStat.actualShifts === 0 ? 100 : 0);
       var restTxt = minGapMinutes === Infinity ? 'trống' : ((minGapMinutes / 60).toFixed(1) + 'h');
-      parts.push('Tải trực: ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%), nghỉ gần nhất ' + restTxt + '.');
+      parts.push((scopeLabel || 'Tải trực') + ': ' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca (' + pct + '%), nghỉ gần nhất ' + restTxt + '.');
     }
     return parts.join(' ');
   }
@@ -308,12 +310,51 @@
     var excludeMemberId = params.excludeMemberId || null;
 
     var slot = Scheduler.getSlotById(slotId, state);
+    var cutoffISO = State.formatDateISO(year, month, day);
+
+    // Chỉ lấy dữ liệu từ đầu tháng đến hết ngày đang cắt gác (bỏ toàn bộ phần tương lai chưa gác)
+    var entriesUpToDay = {};
+    var allEntryKeys = Object.keys(entries || {});
+    for (var ek = 0; ek < allEntryKeys.length; ek++) {
+      var eObj = entries[allEntryKeys[ek]];
+      if (eObj && eObj.day <= day) {
+        entriesUpToDay[allEntryKeys[ek]] = eObj;
+      }
+    }
+
     var stats = Scheduler.computeFairnessStats({
       state: state,
       year: year,
       month: month,
-      entriesOverride: entries
+      entriesOverride: entriesUpToDay,
+      untilDateISO: cutoffISO
     });
+
+    // Kiểm tra tháng liền trước (nếu có lịch đã lưu) để cộng dồn tải trực khi gợi ý
+    var prevInfo = Scheduler.getPrevMonth ? Scheduler.getPrevMonth(year, month) : (month <= 1 ? { year: year - 1, month: 12 } : { year: year, month: month - 1 });
+    var prevSch = state && state.schedules ? state.schedules[State.getMonthKey(prevInfo.year, prevInfo.month)] : null;
+    var hasPrevData = false;
+    if (prevSch && prevSch.entries) {
+      var prevKList = Object.keys(prevSch.entries);
+      for (var pk = 0; pk < prevKList.length; pk++) {
+        if (prevSch.entries[prevKList[pk]] && prevSch.entries[prevKList[pk]].memberId) {
+          hasPrevData = true;
+          break;
+        }
+      }
+    }
+    var prevStats = hasPrevData
+      ? Scheduler.computeFairnessStats({
+        state: state,
+        year: prevInfo.year,
+        month: prevInfo.month,
+        entriesOverride: prevSch.entries
+      })
+      : null;
+
+    var scopeLabel = 'Tải trực đến ' + State.pad2(day) + '/' + State.pad2(month)
+      + (hasPrevData ? (' (+ T' + State.pad2(prevInfo.month) + ')') : '');
+
     var minRestHours = state.settings && typeof state.settings.minRestHours === 'number'
       ? state.settings.minRestHours
       : 4;
@@ -322,12 +363,32 @@
     var eligible = [];
     var ineligible = [];
     var notAssigned = [];
-    var slotAvg = stats.slotStats[slotId] ? stats.slotStats[slotId].avgCount : 0;
+    var slotAvg = (stats.slotStats[slotId] ? stats.slotStats[slotId].avgCount : 0)
+      + (prevStats && prevStats.slotStats[slotId] ? prevStats.slotStats[slotId].avgCount : 0);
 
     for (var i = 0; i < state.personnel.length; i++) {
       var member = state.personnel[i];
-      var mStat = stats.memberMap[member.id];
-      var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey], year, month);
+      var curM = stats.memberMap[member.id];
+      var prevM = prevStats && prevStats.memberMap ? prevStats.memberMap[member.id] : null;
+      var mStat = {
+        actualShifts: curM.actualShifts + (prevM ? prevM.actualShifts : 0),
+        targetShifts: curM.targetShifts + (prevM ? prevM.targetShifts : 0),
+        actualHours: curM.actualHours + (prevM ? prevM.actualHours : 0),
+        targetHours: curM.targetHours + (prevM ? prevM.targetHours : 0),
+        actualDay: curM.actualDay + (prevM ? prevM.actualDay : 0),
+        targetDay: curM.targetDay + (prevM ? prevM.targetDay : 0),
+        actualEvening: curM.actualEvening + (prevM ? prevM.actualEvening : 0),
+        targetEvening: curM.targetEvening + (prevM ? prevM.targetEvening : 0),
+        actualNight: curM.actualNight + (prevM ? prevM.actualNight : 0),
+        targetNight: curM.targetNight + (prevM ? prevM.targetNight : 0),
+        slotCount: (curM.bySlot[slotId] ? curM.bySlot[slotId].count : 0)
+          + (prevM && prevM.bySlot[slotId] ? prevM.bySlot[slotId].count : 0),
+        targetSlotVal: (curM.targetBySlot[slotId] || 0)
+          + (prevM && prevM.targetBySlot ? (prevM.targetBySlot[slotId] || 0) : 0)
+      };
+
+      // Chỉ xét các ca <= day (và các ca > day đã khóa tay), bỏ qua ca tương lai chưa khóa
+      var memberSlots = getMemberShiftsExcluding(state, entries, member.id, [targetKey], year, month, day);
       var check = Scheduler.checkHardConstraints({
         state: state,
         member: member,
@@ -342,8 +403,8 @@
 
       var shiftDeficit = mStat.targetShifts - mStat.actualShifts;
       var hoursDeficit = mStat.targetHours - mStat.actualHours;
-      var targetSlotVal = mStat.targetBySlot[slotId] || 0;
-      var slotDeficit = targetSlotVal - mStat.bySlot[slotId].count;
+      var targetSlotVal = mStat.targetSlotVal;
+      var slotDeficit = targetSlotVal - mStat.slotCount;
       var shiftProgressGap = mStat.targetShifts > 0 ? (shiftDeficit / mStat.targetShifts) : 0;
 
       var isExcludedCurrent = excludeMemberId && member.id === excludeMemberId;
@@ -358,8 +419,8 @@
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
           shortReason: 'Đang giữ ca',
-          detailItems: buildFullDetailItems(curViol, check.softWarnings, mStat, check.minGapMinutes),
-          rationale: formatFullRationale('Đang giữ ca hoặc vừa được rút khỏi ca này', curViol, check.softWarnings, mStat, check.minGapMinutes)
+          detailItems: buildFullDetailItems(curViol, check.softWarnings, mStat, check.minGapMinutes, scopeLabel),
+          rationale: formatFullRationale('Đang giữ ca hoặc vừa được rút khỏi ca này', curViol, check.softWarnings, mStat, check.minGapMinutes, scopeLabel)
         });
         continue;
       }
@@ -385,13 +446,14 @@
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
           shortReason: shortViol,
-          detailItems: buildFullDetailItems(check.hardViolations, check.softWarnings, mStat, check.minGapMinutes),
+          detailItems: buildFullDetailItems(check.hardViolations, check.softWarnings, mStat, check.minGapMinutes, scopeLabel),
           rationale: formatFullRationale(
             isNotAssigned ? 'Không đảm nhiệm ca này' : 'Không đủ điều kiện',
             check.hardViolations,
             check.softWarnings,
             mStat,
-            check.minGapMinutes
+            check.minGapMinutes,
+            scopeLabel
           )
         };
         if (isNotAssigned) {
@@ -421,13 +483,14 @@
           softWarnings: check.softWarnings,
           minGapMinutes: check.minGapMinutes,
           shortReason: 'Trùng Ca ' + slot.id + (softCount > 1 ? ' (+' + (softCount - 1) + ')' : ''),
-          detailItems: buildFullDetailItems([], check.softWarnings, mStat, check.minGapMinutes),
+          detailItems: buildFullDetailItems([], check.softWarnings, mStat, check.minGapMinutes, scopeLabel),
           rationale: formatFullRationale(
             'Không đề xuất: ' + sameSlotWarn.label + ' (vẫn có thể chọn nếu cần)',
             [],
             check.softWarnings,
             mStat,
-            check.minGapMinutes
+            check.minGapMinutes,
+            scopeLabel
           )
         });
         continue;
@@ -491,7 +554,7 @@
         reasons.push('đã đạt ' + completionPct + '% định mức (' + mStat.actualShifts + '/' + mStat.targetShifts.toFixed(1) + ' ca) nhưng khả dụng hợp lệ');
       }
 
-      var mySlotCount = mStat.bySlot[slotId].count;
+      var mySlotCount = mStat.slotCount;
       if (mySlotCount < slotAvg - 0.1) {
         reasons.push('ít ca khung ' + slot.label + ' hơn mặt bằng nhóm đảm nhiệm (' + mySlotCount + ' so với TB ' + slotAvg.toFixed(1) + ')');
       }
@@ -508,7 +571,7 @@
       }
 
       var rationale = 'Đề xuất phân công ' + member.name + ' vào ca ' + slot.label
-        + ' ngày ' + State.pad2(day) + '/' + State.pad2(month) + ': '
+        + ' ngày ' + State.pad2(day) + '/' + State.pad2(month) + ' (' + scopeLabel + '): '
         + reasons.join(', ') + '.';
       if (check.softWarnings.length > 0) {
         rationale += ' Lưu ý: ' + check.softWarnings.map(function (w) { return w.label.toLowerCase(); }).join(', ') + '.';

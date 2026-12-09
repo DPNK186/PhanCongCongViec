@@ -1234,6 +1234,42 @@ test('45. Summary until today filters month/cumulative stats accurately and pers
   assert.strictEqual(totalShiftsCum, (30 + 9) * 11);
 });
 
+// 46. Advisory bỏ qua ca tương lai chưa khóa (> day) và cộng dồn tải tháng trước + tháng này đến ngày day
+test('46. Advisory ignores unlocked future shifts after target day and incorporates previous month load', function () {
+  var st = State.createDefaultState(2026, 12);
+  // Tạo lịch tháng trước (11/2026) nơi p09 gác ít hơn p10
+  var prevEntries = {};
+  for (var pd = 1; pd <= 5; pd++) {
+    prevEntries[State.entryKey(pd, 2)] = { day: pd, slotId: 2, memberId: 'p10', locked: true };
+  }
+  State.setMonthSchedule(st, 2026, 11, { entries: prevEntries, generatedAt: null, warnings: [] });
+
+  // Tháng 12/2026: trước ngày 10, p09 và p10 đều có 0 ca.
+  // Nhưng sau ngày 10 (ngày 11..15) có nhiều ca CHƯA KHÓA gán cho p09 (kể cả ngày 11 Ca 1 liền kề!)
+  var curEntries = {};
+  for (var fd = 11; fd <= 15; fd++) {
+    curEntries[State.entryKey(fd, 1)] = { day: fd, slotId: 1, memberId: 'p09', locked: false };
+  }
+
+  var rec = Advisory.getCandidateRecommendations({
+    state: st,
+    year: 2026,
+    month: 12,
+    entries: curEntries,
+    day: 10,
+    slotId: 1
+  });
+
+  // p09 KHÔNG bị hạ vì ca chưa khóa ngày 11, và điểm của p09 phải CAO HƠN p10 (do tháng trước p10 gác nhiều hơn 5 ca)
+  var p09Rec = rec.eligible.find(function (x) { return x.member.id === 'p09'; });
+  var p10Rec = rec.eligible.find(function (x) { return x.member.id === 'p10'; });
+  assert(p09Rec, 'p09 must remain eligible because day 11 shift is unlocked future shift');
+  assert(p10Rec, 'p10 must be eligible');
+  assert.strictEqual(p09Rec.stats.actualShifts, 0, 'Unlocked future shifts after day 10 must not count into p09 load');
+  assert.strictEqual(p10Rec.stats.actualShifts, 5, 'Previous month load (5 shifts) must count into p10 load');
+  assert(p09Rec.score > p10Rec.score, 'p09 should rank higher than p10 due to lower combined prev+cur load');
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {

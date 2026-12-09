@@ -1016,6 +1016,9 @@
           var dateList = isCumulative
             ? cell.dates
             : cell.days.map(function (d) { return State.pad2(d) + '/' + State.pad2(stats.month); });
+          var isoDateList = isCumulative
+            ? (cell.isoDates || [])
+            : cell.days.map(function (d) { return State.formatDateISO(stats.year, stats.month, d); });
           var titleText = row.name + ' · Ca ' + slotObj.id + ' (' + slotObj.label + '): '
             + cell.count + ' ca / ' + cell.hours.toFixed(1) + 'h'
             + (dateList.length ? ' — Ngày: ' + dateList.join(', ') : '');
@@ -1037,6 +1040,7 @@
             + 'data-count="' + cell.count + '" '
             + 'data-hours="' + cell.hours.toFixed(1) + '" '
             + 'data-dates="' + escapeHtml(dateList.join(', ')) + '" '
+            + 'data-iso-dates="' + escapeHtml(isoDateList.join(',')) + '" '
             + 'aria-label="' + escapeHtml(titleText) + '" '
             + 'title="' + escapeHtml(titleText) + '">' + cellContent + '</td>';
         }
@@ -2497,19 +2501,48 @@
 
   function openSlotDetailModal(info) {
     var dates = info.dates ? info.dates.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+    var isoDates = info.isoDates ? info.isoDates.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+    var now = new Date();
+    var todayISO = State.formatDateISO(now.getFullYear(), now.getMonth() + 1, now.getDate());
+
+    var pastDates = [];
+    var futureDates = [];
+    for (var idx = 0; idx < dates.length; idx++) {
+      var iso = isoDates[idx] || '';
+      if (iso && iso > todayISO) {
+        futureDates.push(dates[idx]);
+      } else {
+        pastDates.push(dates[idx]);
+      }
+    }
+
+    var splitSummary = dates.length > 0
+      ? (' · Đã trực: <strong>' + pastDates.length + '</strong> · Sẽ trực (dự kiến): <strong>' + futureDates.length + '</strong>')
+      : '';
+
     var html = '<div class="alert-box alert-info">'
       + '<div><strong>' + escapeHtml(info.memberName) + '</strong> · ' + escapeHtml(info.slotLabel) + '</div>'
-      + '<div class="day-meta" style="margin-top:4px">Tổng cộng: <strong>' + escapeHtml(info.count) + ' ca</strong> (' + escapeHtml(info.hours) + ' giờ)</div>'
+      + '<div class="day-meta" style="margin-top:4px">Tổng cộng: <strong>' + escapeHtml(info.count) + ' ca</strong> (' + escapeHtml(info.hours) + ' giờ)' + splitSummary + '</div>'
       + '</div>';
     if (dates.length === 0) {
       html += '<p class="card-desc">Chưa trực khung giờ này trong kỳ đang xem.</p>';
     } else {
-      html += '<div class="modal-section"><h4>Danh sách ngày đã trực (' + dates.length + ')</h4>'
-        + '<div class="badge-row">';
-      for (var i = 0; i < dates.length; i++) {
-        html += '<span class="badge badge-std">' + escapeHtml(dates[i]) + '</span>';
+      if (pastDates.length > 0) {
+        html += '<div class="modal-section"><h4>Ngày đã trực (' + pastDates.length + ')</h4>'
+          + '<div class="badge-row">';
+        for (var i = 0; i < pastDates.length; i++) {
+          html += '<span class="badge badge-ok">' + escapeHtml(pastDates[i]) + '</span>';
+        }
+        html += '</div></div>';
       }
-      html += '</div></div>';
+      if (futureDates.length > 0) {
+        html += '<div class="modal-section"><h4>Ngày sẽ trực · Dự kiến (' + futureDates.length + ')</h4>'
+          + '<div class="badge-row">';
+        for (var j = 0; j < futureDates.length; j++) {
+          html += '<span class="badge badge-even">' + escapeHtml(futureDates[j]) + '</span>';
+        }
+        html += '</div></div>';
+      }
     }
     html += '<div class="toolbar-right"><button type="button" class="btn btn-secondary" data-action="modal-close">Đóng</button></div>';
     openModal('Chi tiết trực theo khung giờ', html);
