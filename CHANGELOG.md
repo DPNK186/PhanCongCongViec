@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.0] - 2026-12-09
+
+### Tổng hợp đến hết Hôm nay & Tự động cuộn tới Hôm nay khi mở ứng dụng
+- **Chế độ "Đến hết Hôm nay" tại Tab `2. Tổng hợp` (`js/constants.js`, `js/state.js`, `js/scheduler.js`, `js/ui.js`, `js/app.js`, `js/export.js`, `index.html`):**
+  - Thêm nút bật/tắt **Đến hết Hôm nay** ngay trên thanh công cụ Tab `2. Tổng hợp`, lưu vào `state.settings.summaryUntilToday` để giữ nguyên khi tắt máy và đồng bộ Google Drive.
+  - Khi bật, toàn bộ số ca thực tế, định mức quy đổi, bảng khung giờ (Tháng hiện tại & Tích lũy các tháng), thẻ Xem cá nhân và Xuất CSV Tab 2 chỉ tổng hợp đến hết ngày hiện tại (giữ nguyên tháng quá khứ, cắt tháng hiện tại đến hôm nay, loại tháng tương lai) mà không ảnh hưởng thuật toán tạo lịch cả tháng ở Tab 1.
+- **Tự động cuộn tới Hôm nay cho cả 2 chế độ bảng (`js/app.js`):** Tự động cuộn `#schedule-matrix-container` tới đúng cột/dòng **Hôm nay** ngay khi mở app (kể cả khi khôi phục từ `IndexedDB`), khi chuyển đổi hướng bảng (`Ngày dọc ↔ Ca dọc`) và khi bấm nút **Hôm nay**.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.9.0` và mở rộng `tests/verify.js` lên **46/46 PASS**.
+
 ## [1.8.2] - 2026-12-09
 
 ### Bổ sung mục giới thiệu hệ sinh thái ứng dụng ĐPNE03

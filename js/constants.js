@@ -14,7 +14,7 @@
   'use strict';
 
   var APP_NAME = 'Lịch Gác — Điều Phối Ca Trực';
-  var APP_VERSION = '1.8.2';
+  var APP_VERSION = '1.9.0';
   var APP_AUTHOR = 'ĐPNE03';
   var APP_RELEASE_DATE = '2026-12-09';
   var APP_REPO_URL = 'https://github.com/DPNK186/PhanCongCongViec';
@@ -189,6 +189,7 @@
     rankAllowedSlots: JSON.parse(JSON.stringify(DEFAULT_RANK_ALLOWED_SLOTS)),
     groupAllowedSlots: JSON.parse(JSON.stringify(DEFAULT_GROUP_ALLOWED_SLOTS)),
     scheduleOrientation: 'rows_days',
+    summaryUntilToday: false,
     minRestHours: 4,
     maxShiftsPerDay: 1,
     theme: 'light',

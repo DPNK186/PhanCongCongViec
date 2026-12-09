@@ -493,10 +493,24 @@
     };
   }
 
+  function resolveEffectiveDays(year, month, daysInMonth, untilDateISO) {
+    if (!untilDateISO) return daysInMonth;
+    var parsed = State.parseDateISO(untilDateISO);
+    if (!parsed) return daysInMonth;
+    if (year < parsed.year || (year === parsed.year && month < parsed.month)) {
+      return daysInMonth;
+    }
+    if (year > parsed.year || (year === parsed.year && month > parsed.month)) {
+      return 0;
+    }
+    return Math.min(daysInMonth, Math.max(0, parsed.day));
+  }
+
   function computeFairnessStats(params) {
     var state = params.state;
     var year = params.year;
     var month = params.month;
+    var untilDateISO = params.untilDateISO || null;
     var scheduleObj = params.entriesOverride
       ? { entries: params.entriesOverride }
       : State.getMonthSchedule(state, year, month);
@@ -513,17 +527,18 @@
     }
 
     var daysInMonth = State.getDaysInMonth(year, month);
+    var effectiveDays = resolveEffectiveDays(year, month, daysInMonth, untilDateISO);
     var availability = State.getMonthAvailabilitySummary(personnel, absences, year, month);
 
     var isWeekendByDay = {};
     var weekendDayCount = 0;
-    for (var wd = 1; wd <= daysInMonth; wd++) {
+    for (var wd = 1; wd <= effectiveDays; wd++) {
       var wk = isWeekendDay(year, month, wd);
       isWeekendByDay[wd] = wk;
       if (wk) weekendDayCount++;
     }
 
-    var totalScheduledSlots = daysInMonth * activeSlots.length;
+    var totalScheduledSlots = effectiveDays * activeSlots.length;
     var totalWeekendSlots = weekendDayCount * activeSlots.length;
     var totalScheduledHours = 0;
     var totalDaySlots = 0;
@@ -532,10 +547,10 @@
 
     for (var sl = 0; sl < activeSlots.length; sl++) {
       var slotObj = activeSlots[sl];
-      totalScheduledHours += slotObj.hours * daysInMonth;
-      if (slotObj.category === 'day') totalDaySlots += daysInMonth;
-      else if (slotObj.category === 'evening') totalEveningSlots += daysInMonth;
-      else totalNightSlots += daysInMonth;
+      totalScheduledHours += slotObj.hours * effectiveDays;
+      if (slotObj.category === 'day') totalDaySlots += effectiveDays;
+      else if (slotObj.category === 'evening') totalEveningSlots += effectiveDays;
+      else totalNightSlots += effectiveDays;
     }
 
     var totalActiveDays = 0;
@@ -547,6 +562,7 @@
     var eligibleWeekendSlotDaysByMember = {};
     var eligibleDaysByMemberSlot = {};
     var totalEligibleDaysBySlot = {};
+    var periodAvByMember = {};
 
     for (var sInit = 0; sInit < activeSlots.length; sInit++) {
       totalEligibleDaysBySlot[activeSlots[sInit].id] = 0;
@@ -555,7 +571,6 @@
     for (var i = 0; i < personnel.length; i++) {
       var m = personnel[i];
       var av = availability[m.id];
-      totalActiveDays += av.activeDays;
 
       var allowedIds = getMemberAllowedSlotIds(m, state);
       var allowedSet = {};
@@ -568,11 +583,33 @@
         memSlotEligible[activeSlots[msInit].id] = 0;
       }
 
+      var pRoster = 0;
+      var pInactive = 0;
+      var pLeave = 0;
+      var pDuty = 0;
+      var pAbsence = 0;
+      var pActive = 0;
       var eveDays = 0;
       var wkDays = 0;
       var wkSlotDays = 0;
-      for (var d = 1; d <= daysInMonth; d++) {
-        if (av.unavailableDates.has(d)) continue;
+
+      for (var d = 1; d <= effectiveDays; d++) {
+        if (av.inactiveDates.has(d)) {
+          pInactive++;
+          continue;
+        }
+        pRoster++;
+        if (av.leaveDates.has(d)) {
+          pLeave++;
+          pAbsence++;
+          continue;
+        }
+        if (av.dutyDates.has(d)) {
+          pDuty++;
+          pAbsence++;
+          continue;
+        }
+        pActive++;
         var isWk = isWeekendByDay[d];
         if (isWk) wkDays++;
         var exemptDay = (m.group === 'family_even' && d % 2 === 0) || (m.group === 'family_odd' && d % 2 !== 0);
@@ -587,6 +624,15 @@
           if (isWk) wkSlotDays += 1;
         }
       }
+      periodAvByMember[m.id] = {
+        rosterDays: pRoster,
+        inactiveDays: pInactive,
+        leaveDays: pLeave,
+        dutyDays: pDuty,
+        absenceDays: pAbsence,
+        activeDays: pActive
+      };
+      totalActiveDays += pActive;
       eligibleDaysByMemberSlot[m.id] = memSlotEligible;
       eligibleEveningDaysByMember[m.id] = eveDays;
       activeWeekendDaysByMember[m.id] = wkDays;
@@ -600,7 +646,7 @@
     var membersList = [];
     for (var p = 0; p < personnel.length; p++) {
       var mem = personnel[p];
-      var memAv = availability[mem.id];
+      var memAv = periodAvByMember[mem.id];
       var memSlotElig = eligibleDaysByMemberSlot[mem.id] || {};
       var wkRatio = totalEligibleWeekendSlotDays > 0
         ? (eligibleWeekendSlotDaysByMember[mem.id] / totalEligibleWeekendSlotDays)
@@ -619,7 +665,7 @@
         bySlot[tSlot.id] = { count: 0, hours: 0, days: [] };
         if (activeSlotIdSet[tSlot.id]) {
           var denom = totalEligibleDaysBySlot[tSlot.id] || 0;
-          var tVal = denom > 0 ? (daysInMonth * ((memSlotElig[tSlot.id] || 0) / denom)) : 0;
+          var tVal = denom > 0 ? (effectiveDays * ((memSlotElig[tSlot.id] || 0) / denom)) : 0;
           targetBySlot[tSlot.id] = tVal;
           targetShifts += tVal;
           targetHours += tVal * tSlot.hours;
@@ -639,7 +685,8 @@
         rank: mem.rank || 'soldier',
         allowedSlotIds: getMemberAllowedSlotIds(mem, state),
         eligibleDaysBySlot: memSlotElig,
-        totalDaysInMonth: daysInMonth,
+        totalDaysInMonth: effectiveDays,
+        fullDaysInMonth: daysInMonth,
         rosterDays: memAv.rosterDays,
         inactiveDays: memAv.inactiveDays,
         leaveDays: memAv.leaveDays,
@@ -678,7 +725,7 @@
     var unassignedCount = 0;
     var warningCount = 0;
 
-    for (var day = 1; day <= daysInMonth; day++) {
+    for (var day = 1; day <= effectiveDays; day++) {
       var isWkDay = isWeekendByDay[day];
       for (var sIdx = 0; sIdx < activeSlots.length; sIdx++) {
         var aSlot = activeSlots[sIdx];
@@ -784,6 +831,8 @@
       year: year,
       month: month,
       daysInMonth: daysInMonth,
+      effectiveDays: effectiveDays,
+      untilDateISO: untilDateISO,
       allSlots: allSlots,
       activeSlots: activeSlots,
       totalScheduledSlots: totalScheduledSlots,
@@ -806,7 +855,9 @@
     };
   }
 
-  function computeCumulativeSlotSummary(state, monthKeys) {
+  function computeCumulativeSlotSummary(state, monthKeys, opts) {
+    var options = opts || {};
+    var untilDateISO = options.untilDateISO || null;
     var keys = Array.isArray(monthKeys) && monthKeys.length > 0
       ? monthKeys.slice()
       : Object.keys(state.schedules || {}).sort();
@@ -861,11 +912,16 @@
     for (var k = 0; k < keys.length; k++) {
       var parsed = State.parseMonthKey(keys[k]);
       if (!parsed) continue;
+      if (untilDateISO) {
+        var mDays = State.getDaysInMonth(parsed.year, parsed.month);
+        if (resolveEffectiveDays(parsed.year, parsed.month, mDays, untilDateISO) === 0) continue;
+      }
       monthsIncluded.push(keys[k]);
       var mStats = computeFairnessStats({
         state: state,
         year: parsed.year,
-        month: parsed.month
+        month: parsed.month,
+        untilDateISO: untilDateISO
       });
       for (var mi = 0; mi < mStats.members.length; mi++) {
         var ms = mStats.members[mi];

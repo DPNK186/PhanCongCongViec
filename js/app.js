@@ -198,6 +198,38 @@
     btn.setAttribute('aria-expanded', isHidden ? 'false' : 'true');
   }
 
+  function scrollScheduleToToday(smooth) {
+    var container = document.getElementById('schedule-matrix-container');
+    if (!container) return;
+    var reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var behavior = (smooth && !reduce) ? 'smooth' : 'auto';
+    var isTransposed = appState.settings && appState.settings.scheduleOrientation === 'rows_slots';
+
+    if (isTransposed) {
+      var colEl = document.getElementById('schedule-col-today');
+      if (!colEl) return;
+      var stickyHead = container.querySelector('thead th.sticky-col');
+      var stickyW = stickyHead ? stickyHead.offsetWidth : 0;
+      var targetLeft = Math.max(0, colEl.offsetLeft - stickyW - 8);
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ left: targetLeft, behavior: behavior });
+      } else {
+        container.scrollLeft = targetLeft;
+      }
+    } else {
+      var rowEl = document.getElementById('schedule-row-today');
+      if (!rowEl) return;
+      var theadEl = container.querySelector('thead');
+      var headH = theadEl ? theadEl.offsetHeight : 0;
+      var targetTop = Math.max(0, rowEl.offsetTop - headH - 8);
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: targetTop, behavior: behavior });
+      } else {
+        container.scrollTop = targetTop;
+      }
+    }
+  }
+
   function jumpToToday() {
     var now = new Date();
     var targetYear = now.getFullYear();
@@ -210,17 +242,10 @@
       refreshUI();
     }
     switchTab('schedule');
-    var reduce = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var isTransposed = appState.settings && appState.settings.scheduleOrientation === 'rows_slots';
-    var targetEl = isTransposed
-      ? document.getElementById('schedule-col-today')
-      : document.getElementById('schedule-row-today');
-    if (targetEl && typeof targetEl.scrollIntoView === 'function') {
-      targetEl.scrollIntoView({
-        behavior: reduce ? 'auto' : 'smooth',
-        block: isTransposed ? 'nearest' : 'center',
-        inline: isTransposed ? 'center' : 'nearest'
-      });
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { scrollScheduleToToday(true); });
+    } else {
+      scrollScheduleToToday(true);
     }
   }
 
@@ -272,12 +297,26 @@
       UI.showToast('Đã xuất CSV Ma trận lịch gác.', 'success');
     });
 
+    function getSummaryStatsForExport() {
+      if (appState.settings && appState.settings.summaryUntilToday) {
+        var nowExp = new Date();
+        var todayExpISO = State.formatDateISO(nowExp.getFullYear(), nowExp.getMonth() + 1, nowExp.getDate());
+        return Scheduler.computeFairnessStats({
+          state: appState,
+          year: appState.currentYear,
+          month: appState.currentMonth,
+          untilDateISO: todayExpISO
+        });
+      }
+      return currentStats;
+    }
+
     document.getElementById('btn-export-slots-csv').addEventListener('click', function () {
       Export.exportSlotComparisonCSV({
         state: appState,
         year: appState.currentYear,
         month: appState.currentMonth,
-        stats: currentStats,
+        stats: getSummaryStatsForExport(),
         scope: uiState.slotScope
       });
       UI.showToast('Đã xuất CSV Bảng tổng hợp theo khung giờ.', 'success');
@@ -288,7 +327,7 @@
         state: appState,
         year: appState.currentYear,
         month: appState.currentMonth,
-        stats: currentStats
+        stats: getSummaryStatsForExport()
       });
       UI.showToast('Đã xuất CSV Bảng định mức công bằng.', 'success');
     });
@@ -378,6 +417,11 @@
         State.saveState(appState);
         if (Sync) Sync.markLocalChanged();
         refreshUI();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(function () { scrollScheduleToToday(false); });
+        } else {
+          scrollScheduleToToday(false);
+        }
         UI.showToast(nextOri === 'rows_slots'
           ? 'Đã chuyển sang bảng Ca dọc · Ngày ngang (đã lưu giao diện).'
           : 'Đã chuyển sang bảng Ngày dọc · Ca ngang (đã lưu giao diện).', 'info');
@@ -480,6 +524,19 @@
       summaryMemberEl.addEventListener('change', function (e) {
         uiState.summaryMemberId = e.target.value || '';
         refreshUI();
+      });
+    }
+    var summaryUntilTodayBtn = document.getElementById('btn-toggle-summary-until-today');
+    if (summaryUntilTodayBtn) {
+      summaryUntilTodayBtn.addEventListener('click', function () {
+        var nextVal = !(appState.settings && appState.settings.summaryUntilToday);
+        appState.settings.summaryUntilToday = nextVal;
+        State.saveState(appState);
+        if (Sync) Sync.markLocalChanged();
+        refreshUI();
+        UI.showToast(nextVal
+          ? 'Đang tổng hợp đến hết ngày Hôm nay (đã lưu cấu hình).'
+          : 'Đang tổng hợp đầy đủ cả tháng (đã lưu cấu hình).', 'info');
       });
     }
 
@@ -1951,6 +2008,11 @@
 
     bindEvents();
     refreshUI();
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () { scrollScheduleToToday(false); });
+    } else {
+      scrollScheduleToToday(false);
+    }
 
     if (PWA) {
       PWA.init();
@@ -2020,6 +2082,11 @@
           appState = idbState;
           State.saveState(appState);
           refreshUI();
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(function () { scrollScheduleToToday(false); });
+          } else {
+            scrollScheduleToToday(false);
+          }
         }
       });
     }

@@ -1,10 +1,10 @@
-# Lịch Gác (v1.8.2 · ĐPNE03)
+# Lịch Gác (v1.9.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v1.8.2)
+## 1. Tính năng nổi bật (v1.9.0)
 
 - **Tối ưu công bằng chặt theo từng khung ca, chống lặp ca trong tuần & Giao diện tác nghiệp linh hoạt (v1.8.0):**
   - **Chống lặp cùng ca trong tuần & Siết công bằng `max - min ≤ 1`:** Bổ sung phạt lặp cùng khung ca trong cửa sổ 7 ngày (kể cả qua ranh giới chuyển tháng) cho cả phân công tự động và gợi ý thay ca (`Advisory`), kết hợp phạt vượt biên định mức và vòng **Targeted Slot-Balancing Pass** (chuyển trực tiếp + hoán đổi chéo khung ca) giúp thu hẹp chênh lệch từng ca giữa các quân nhân cùng nhóm/định mức.

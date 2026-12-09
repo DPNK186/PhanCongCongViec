@@ -899,6 +899,16 @@
       metricBtns[mb].setAttribute('aria-pressed', isMetricActive ? 'true' : 'false');
     }
 
+    var untilBtn = document.getElementById('btn-toggle-summary-until-today');
+    var isUntilToday = Boolean(state.settings && state.settings.summaryUntilToday);
+    var untilISO = stats.untilDateISO || null;
+    if (untilBtn) {
+      untilBtn.classList.toggle('active', isUntilToday);
+      untilBtn.classList.toggle('btn-primary', isUntilToday);
+      untilBtn.classList.toggle('btn-outline', !isUntilToday);
+      untilBtn.setAttribute('aria-pressed', isUntilToday ? 'true' : 'false');
+    }
+
     var activeSlots = stats.activeSlots;
     var rowsData;
     var slotStats;
@@ -912,19 +922,24 @@
       + '</span>';
 
     if (isCumulative) {
-      var cum = Scheduler.computeCumulativeSlotSummary(state);
+      var cum = Scheduler.computeCumulativeSlotSummary(state, null, { untilDateISO: untilISO });
       rowsData = cum.members;
       slotStats = cum.slotStats;
       if (metaEl) {
-        metaEl.innerHTML = '<span>Đang hiển thị số liệu <strong>tích lũy ' + cum.monthsIncluded.length + ' tháng</strong> ('
+        var cumNote = untilISO ? (' (đến hết hôm nay ' + State.formatDateVN(untilISO) + ')') : '';
+        metaEl.innerHTML = '<span>Đang hiển thị số liệu <strong>tích lũy ' + cum.monthsIncluded.length + ' tháng</strong>' + escapeHtml(cumNote) + ' ('
           + escapeHtml(cum.monthsIncluded.join(', ')) + '). Bấm vào từng ô để xem danh sách ngày đã trực.</span>' + heatmapLegendHtml;
       }
     } else {
       rowsData = stats.members;
       slotStats = stats.slotStats;
       if (metaEl) {
+        var effDays = typeof stats.effectiveDays === 'number' ? stats.effectiveDays : stats.daysInMonth;
+        var monthNote = untilISO
+          ? (' — tính đến hết hôm nay ' + State.formatDateVN(untilISO) + ' (' + effDays + '/' + stats.daysInMonth + ' ngày)')
+          : '';
         metaEl.innerHTML = '<span>Đang hiển thị số liệu <strong>Tháng ' + State.pad2(stats.month) + '/' + stats.year
-          + '</strong>. Bấm vào từng ô để xem ngày trực cụ thể trong tháng.</span>' + heatmapLegendHtml;
+          + '</strong>' + escapeHtml(monthNote) + '. Bấm vào từng ô để xem ngày trực cụ thể trong tháng.</span>' + heatmapLegendHtml;
       }
     }
 
@@ -1861,12 +1876,23 @@
       year: ctx.state.currentYear,
       month: ctx.state.currentMonth
     });
+    var summaryStats = stats;
+    if (ctx.state && ctx.state.settings && ctx.state.settings.summaryUntilToday) {
+      var nowSum = new Date();
+      var todayIsoSum = State.formatDateISO(nowSum.getFullYear(), nowSum.getMonth() + 1, nowSum.getDate());
+      summaryStats = Scheduler.computeFairnessStats({
+        state: ctx.state,
+        year: ctx.state.currentYear,
+        month: ctx.state.currentMonth,
+        untilDateISO: todayIsoSum
+      });
+    }
     renderHeaderControls(ctx);
     renderKpis(ctx, stats);
     renderScheduleMatrix(ctx, stats);
-    renderMemberSummaryCard(ctx, stats);
-    renderSlotComparison(ctx, stats);
-    renderFairnessTable(ctx, stats);
+    renderMemberSummaryCard(ctx, summaryStats);
+    renderSlotComparison(ctx, summaryStats);
+    renderFairnessTable(ctx, summaryStats);
     renderPersonnelPanel(ctx, stats);
     renderAbsencesPanel(ctx);
     renderSettingsPanel(ctx);

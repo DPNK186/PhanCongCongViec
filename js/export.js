@@ -219,12 +219,14 @@
     var slotStats = stats.slotStats;
 
     if (isCum) {
-      var cum = Scheduler.computeCumulativeSlotSummary(state);
+      var cum = Scheduler.computeCumulativeSlotSummary(state, null, { untilDateISO: stats && stats.untilDateISO ? stats.untilDateISO : null });
       rowsData = cum.members;
       slotStats = cum.slotStats;
-      lines.push(csvRow(['PHẠM VI', 'Tích lũy ' + cum.monthsIncluded.length + ' tháng (' + cum.monthsIncluded.join(', ') + ')']));
+      var cumSuffix = (stats && stats.untilDateISO) ? (' — đến hết ' + State.formatDateVN(stats.untilDateISO)) : '';
+      lines.push(csvRow(['PHẠM VI', 'Tích lũy ' + cum.monthsIncluded.length + ' tháng (' + cum.monthsIncluded.join(', ') + ')' + cumSuffix]));
     } else {
-      lines.push(csvRow(['PHẠM VI', 'Tháng ' + State.pad2(stats.month) + '/' + stats.year]));
+      var mSuffix = (stats && stats.untilDateISO) ? (' — đến hết ' + State.formatDateVN(stats.untilDateISO) + ' (' + stats.effectiveDays + '/' + stats.daysInMonth + ' ngày)') : '';
+      lines.push(csvRow(['PHẠM VI', 'Tháng ' + State.pad2(stats.month) + '/' + stats.year + mSuffix]));
     }
 
     var header = ['Quân nhân', 'Nhóm'];

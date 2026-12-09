@@ -1197,6 +1197,43 @@ test('44. Strict per-slot fairness: same rank+group peers have max-min <= 1 acro
   }
 });
 
+// 45. Tổng hợp đến hết Hôm nay (untilDateISO) & lưu cấu hình summaryUntilToday
+test('45. Summary until today filters month/cumulative stats accurately and persists setting', function () {
+  var st = State.createDefaultState(2026, 12);
+  st.settings.summaryUntilToday = true;
+  var clean = State.sanitizeState(st);
+  assert.strictEqual(clean.settings.summaryUntilToday, true);
+
+  var resNov = Scheduler.generateSchedule({ state: clean, year: 2026, month: 11 });
+  State.setMonthSchedule(clean, 2026, 11, { entries: resNov.entries, generatedAt: null, warnings: [] });
+  var resDec = Scheduler.generateSchedule({ state: clean, year: 2026, month: 12 });
+  State.setMonthSchedule(clean, 2026, 12, { entries: resDec.entries, generatedAt: null, warnings: [] });
+  var resJan = Scheduler.generateSchedule({ state: clean, year: 2027, month: 1 });
+  State.setMonthSchedule(clean, 2027, 1, { entries: resJan.entries, generatedAt: null, warnings: [] });
+
+  // Mốc cắt ngày 09/12/2026
+  var decUntil = Scheduler.computeFairnessStats({ state: clean, year: 2026, month: 12, untilDateISO: '2026-12-09' });
+  assert.strictEqual(decUntil.effectiveDays, 9);
+  assert.strictEqual(decUntil.totalScheduledSlots, 9 * 11);
+  assert.strictEqual(decUntil.assignedCount, 9 * 11);
+
+  // Tháng quá khứ (11/2026) giữ nguyên 30 ngày
+  var novUntil = Scheduler.computeFairnessStats({ state: clean, year: 2026, month: 11, untilDateISO: '2026-12-09' });
+  assert.strictEqual(novUntil.effectiveDays, 30);
+  assert.strictEqual(novUntil.assignedCount, 30 * 11);
+
+  // Tháng tương lai (01/2027) -> 0 ngày
+  var janUntil = Scheduler.computeFairnessStats({ state: clean, year: 2027, month: 1, untilDateISO: '2026-12-09' });
+  assert.strictEqual(janUntil.effectiveDays, 0);
+  assert.strictEqual(janUntil.assignedCount, 0);
+
+  // Tích lũy đến 09/12/2026 chỉ gồm 2026-11 (30 ngày) và 2026-12 (9 ngày), loại 2027-01
+  var cumUntil = Scheduler.computeCumulativeSlotSummary(clean, ['2026-11', '2026-12', '2027-01'], { untilDateISO: '2026-12-09' });
+  assert.deepStrictEqual(cumUntil.monthsIncluded, ['2026-11', '2026-12']);
+  var totalShiftsCum = cumUntil.members.reduce(function (acc, m) { return acc + m.actualShifts; }, 0);
+  assert.strictEqual(totalShiftsCum, (30 + 9) * 11);
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {
