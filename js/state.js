@@ -147,6 +147,7 @@
 
       var category = Constants.CATEGORIES[raw.category] ? raw.category : def.category;
       var isFam = typeof raw.isFamilyRestWindow === 'boolean' ? raw.isFamilyRestWindow : def.isFamilyRestWindow;
+      var isFamWk = typeof raw.isFamilyWeekendRest === 'boolean' ? raw.isFamilyWeekendRest : Boolean(def.isFamilyWeekendRest);
       var isFamNext = typeof raw.isFamilyNextMorningRest === 'boolean' ? raw.isFamilyNextMorningRest : Boolean(def.isFamilyNextMorningRest);
 
       result.push({
@@ -160,6 +161,7 @@
         startMin: calc.startMin,
         endMin: calc.endMin,
         isFamilyRestWindow: isFam,
+        isFamilyWeekendRest: isFamWk,
         isFamilyNextMorningRest: isFamNext
       });
     }
@@ -201,6 +203,9 @@
     }
     if (patch.isFamilyRestWindow !== undefined) {
       item.isFamilyRestWindow = Boolean(patch.isFamilyRestWindow);
+    }
+    if (patch.isFamilyWeekendRest !== undefined) {
+      item.isFamilyWeekendRest = Boolean(patch.isFamilyWeekendRest);
     }
     if (patch.isFamilyNextMorningRest !== undefined) {
       item.isFamilyNextMorningRest = Boolean(patch.isFamilyNextMorningRest);
@@ -536,6 +541,11 @@
         normalizedSlots[fn].isFamilyNextMorningRest = normalizedSlots[fn].id === 1;
       }
     }
+    if (!s.familyWeekendV4Migrated) {
+      for (var fw = 0; fw < normalizedSlots.length; fw++) {
+        normalizedSlots[fw].isFamilyWeekendRest = true;
+      }
+    }
 
     var rankAllowedSlots = sanitizeSlotMap(s.rankAllowedSlots, Constants.DEFAULT_RANK_ALLOWED_SLOTS, validSlotSet);
     var groupAllowedSlots = sanitizeSlotMap(s.groupAllowedSlots, Constants.DEFAULT_GROUP_ALLOWED_SLOTS, validSlotSet);
@@ -553,7 +563,8 @@
       theme: s.theme === 'dark' ? 'dark' : 'light',
       lastPersonnelSeq: lastSeq,
       familyRestV2Migrated: true,
-      familyNextMorningV3Migrated: true
+      familyNextMorningV3Migrated: true,
+      familyWeekendV4Migrated: true
     };
   }
 

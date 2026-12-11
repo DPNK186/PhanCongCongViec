@@ -1408,6 +1408,113 @@ test('49. Sync omits plaintext token keys and calls GIS revoke + disableAutoSele
   }
 });
 
+// 50. Miễn toàn bộ ngày cuối tuần (T7/CN) cho GĐ Lẻ (ngày lẻ) & GĐ Chẵn (ngày chẵn) + Ca 1 hôm sau + migration v4
+test('50. Family weekend full-day exemption (odd/even T7-CN + next morning Ca 1) and v4 migration', function () {
+  var st = State.createDefaultState(2026, 12);
+  // Tháng 12/2026: 05/12 là Thứ 7 (ngày lẻ, cuối tuần), 06/12 là Chủ nhật (ngày chẵn, cuối tuần), 07/12 là Thứ 2 (ngày lẻ, ngày thường), 08/12 là Thứ 3 (ngày chẵn, ngày thường)
+  assert.strictEqual(Scheduler.isWeekendDay(2026, 12, 5), true);
+  assert.strictEqual(Scheduler.isWeekendDay(2026, 12, 6), true);
+  assert.strictEqual(Scheduler.isWeekendDay(2026, 12, 7), false);
+  assert.strictEqual(Scheduler.isWeekendDay(2026, 12, 8), false);
+
+  var pEven = st.personnel.find(function (m) { return m.rank === 'nco' && m.group === 'family_even'; });
+  var pOdd = st.personnel.find(function (m) { return m.rank === 'nco' && m.group === 'family_odd'; });
+  assert(pEven && pOdd);
+
+  // GĐ Lẻ: nghỉ toàn bộ Ca 1-11 ngày T7 05/12 (lẻ, cuối tuần) và nghỉ Ca 1 ngày CN 06/12 (hôm sau)
+  for (var s1 = 1; s1 <= 4; s1++) {
+    var slotD = Scheduler.getSlotById(s1, st);
+    assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pOdd, 5, slotD, true), true);
+    assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pOdd, 7, slotD, false), false, 'Weekday odd day Ca ' + s1 + ' remains allowed for family_odd');
+    var chkOddWk = Scheduler.checkHardConstraints({
+      state: st, member: pOdd, day: 5, slot: slotD, year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+    });
+    assert(chkOddWk.hardViolations.some(function (v) { return v.code === 'family_odd_weekend'; }), 'Expected family_odd_weekend on Sat 05/12 Ca ' + s1);
+  }
+  var chkOddNextMorn = Scheduler.checkHardConstraints({
+    state: st, member: pOdd, day: 6, slot: Scheduler.getSlotById(1, st), year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+  });
+  assert(chkOddNextMorn.hardViolations.some(function (v) { return v.code === 'family_odd_next_morning'; }));
+
+  // GĐ Chẵn: nghỉ toàn bộ Ca 1-11 ngày CN 06/12 (chẵn, cuối tuần) và nghỉ Ca 1 ngày T2 07/12 (hôm sau)
+  for (var s2 = 1; s2 <= 4; s2++) {
+    var slotE = Scheduler.getSlotById(s2, st);
+    assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pEven, 6, slotE, true), true);
+    assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pEven, 8, slotE, false), false, 'Weekday even day Ca ' + s2 + ' remains allowed for family_even');
+    var chkEvenWk = Scheduler.checkHardConstraints({
+      state: st, member: pEven, day: 6, slot: slotE, year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+    });
+    assert(chkEvenWk.hardViolations.some(function (v) { return v.code === 'family_even_weekend'; }), 'Expected family_even_weekend on Sun 06/12 Ca ' + s2);
+  }
+  var chkEvenNextMorn = Scheduler.checkHardConstraints({
+    state: st, member: pEven, day: 7, slot: Scheduler.getSlotById(1, st), year: 2026, month: 12, absences: [], memberSlots: [], minRestHours: 4
+  });
+  assert(chkEvenNextMorn.hardViolations.some(function (v) { return v.code === 'family_even_next_morning'; }));
+
+  // Sinh lịch tự động cả tháng 12/2026: không ai thuộc GĐ Lẻ gác ngày lẻ cuối tuần, không ai thuộc GĐ Chẵn gác ngày chẵn cuối tuần
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 12 });
+  assertAllHardConstraintsClean(st, 2026, 12, res.entries);
+  var byId = {};
+  for (var i = 0; i < st.personnel.length; i++) byId[st.personnel[i].id] = st.personnel[i];
+  var eKeys = Object.keys(res.entries);
+  for (var k = 0; k < eKeys.length; k++) {
+    var ent = res.entries[eKeys[k]];
+    if (!ent || !ent.memberId) continue;
+    var m = byId[ent.memberId];
+    if (Scheduler.isWeekendDay(2026, 12, ent.day)) {
+      if (m.group === 'family_odd') {
+        assert(ent.day % 2 === 0, 'family_odd must not guard any slot on odd weekend day ' + ent.day + ' (slot ' + ent.slotId + ')');
+      } else if (m.group === 'family_even') {
+        assert(ent.day % 2 !== 0, 'family_even must not guard any slot on even weekend day ' + ent.day + ' (slot ' + ent.slotId + ')');
+      }
+    }
+  }
+
+  // Advisory trên T7 05/12 Ca 2: toàn bộ GĐ Lẻ bị đẩy sang ineligible với nhãn cuối tuần
+  var recWk = Advisory.getCandidateRecommendations({ state: st, year: 2026, month: 12, entries: {}, day: 5, slotId: 2 });
+  assert.strictEqual(recWk.eligible.filter(function (c) { return c.member.group === 'family_odd'; }).length, 0);
+  var oddInel = recWk.ineligible.find(function (c) { return c.member.id === pOdd.id; });
+  assert(oddInel && oddInel.shortReason.indexOf('cuối tuần') !== -1);
+
+  // Tùy chỉnh bỏ miễn cuối tuần cho Ca 2 (cho phép gác lại)
+  var customRes = State.updateCustomSlot(st.settings, 2, { isFamilyWeekendRest: false });
+  assert.strictEqual(customRes.ok, true);
+  assert.strictEqual(Scheduler.isFamilyExemptOnSlot(pOdd, 5, customRes.customSlots[1], true), false);
+
+  // Migration dữ liệu cũ chưa có familyWeekendV4Migrated
+  var legacy = State.cloneDeep(st);
+  delete legacy.settings.familyWeekendV4Migrated;
+  legacy.settings.customSlots[1].isFamilyWeekendRest = false;
+  var migrated = State.sanitizeState(legacy);
+  assert.strictEqual(migrated.settings.familyWeekendV4Migrated, true);
+  assert.strictEqual(migrated.settings.customSlots[1].isFamilyWeekendRest, true);
+});
+
+// 51. Preset chọn nhanh tổng ca gác: 11 ca cả ngày, 6 ca ngày (Ca 1-6), 5 ca đêm (Ca 7-11)
+test('51. Quick shift presets: all11, day6 (Ca 1-6), and night5 (Ca 7-11)', function () {
+  assert.deepStrictEqual(Constants.SHIFT_PRESETS.all11, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepStrictEqual(Constants.SHIFT_PRESETS.day6, [1, 2, 3, 4, 5, 6]);
+  assert.deepStrictEqual(Constants.SHIFT_PRESETS.night5, [7, 8, 9, 10, 11]);
+
+  var stDay = State.createDefaultState(2026, 11);
+  stDay.settings.activeSlotIds = Constants.SHIFT_PRESETS.day6.slice();
+  var resDay = Scheduler.generateSchedule({ state: stDay, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(stDay, 2026, 11, resDay.entries);
+  assert.strictEqual(resDay.stats.totalScheduledSlots, 30 * 6);
+  assert.strictEqual(resDay.stats.assignedCount, 30 * 6);
+  assert(!isNaN(resDay.stats.fairnessIndex));
+  assert.strictEqual(resDay.stats.memberMap['p01'].targetShifts, 0);
+
+  var stNight = State.createDefaultState(2026, 11);
+  stNight.settings.activeSlotIds = Constants.SHIFT_PRESETS.night5.slice();
+  var resNight = Scheduler.generateSchedule({ state: stNight, year: 2026, month: 11 });
+  assertAllHardConstraintsClean(stNight, 2026, 11, resNight.entries);
+  assert.strictEqual(resNight.stats.totalScheduledSlots, 30 * 5);
+  assert.strictEqual(resNight.stats.assignedCount, 30 * 5);
+  assert(!isNaN(resNight.stats.fairnessIndex));
+  assert(resNight.stats.memberMap['p01'].actualShifts > 0);
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {

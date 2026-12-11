@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0] - 2026-12-11
+
+### Miễn trực trọn ngày cuối tuần Khu GĐ, Ma trận Khu GĐ theo Chẵn/Lẻ & Chọn nhanh chế độ 11/6/5 ca
+- **Miễn trực toàn bộ ngày cuối tuần (T7/CN) cho Nhóm Khu GĐ (`js/constants.js`, `js/state.js`, `js/scheduler.js`, `js/advisory.js`):**
+  - Bổ sung cờ `isFamilyWeekendRest: true` (kèm migration một lần `familyWeekendV4Migrated` cho dữ liệu cũ): **GĐ Lẻ** nghỉ toàn bộ Ca 1–Ca 11 vào **ngày lẻ cuối tuần (T7/CN)** + miễn Ca 1 sáng ngày chẵn hôm sau; **GĐ Chẵn** nghỉ toàn bộ Ca 1–Ca 11 vào **ngày chẵn cuối tuần (T7/CN)** + miễn Ca 1 sáng ngày lẻ hôm sau.
+  - Bổ sung 2 mã ràng buộc cứng `family_even_weekend` / `family_odd_weekend`, tự động chuẩn hóa lại định mức công bằng (`computeFairnessStats`) và cập nhật tư vấn ứng viên (`advisory.js`) + Modal chi tiết ca (`js/ui.js`).
+- **Nâng cấp bảng ma trận "Theo Nhóm Khu GĐ" (`js/ui.js`, `js/app.js`):**
+  - Thay 3 dòng tĩnh `GĐ Chẵn / GĐ Lẻ / Tiêu chuẩn` bằng **3 hàng quy tắc đối xứng theo ngày chẵn/lẻ** trực quan (tích = được gác, bỏ tích = miễn): **GĐ ngày thường** (`4/11`), **GĐ cuối tuần** (`0/11`), **GĐ hôm sau** (`10/11`), đồng thời lược bỏ 2 ô checkbox trùng lặp trên danh sách giờ ca.
+- **Chọn nhanh chế độ tổng ca gác (`index.html`, `js/constants.js`, `js/ui.js`, `js/app.js`):**
+  - Bổ sung 3 nút preset và chuyển ô **Chế độ tổng ca gác / ngày** thành dropdown đồng bộ chọn nhanh giữa **Gác cả ngày (11 ca)**, **Chỉ gác ngày (6 ca: Ca 1–Ca 6)**, **Chỉ gác đêm (5 ca: Ca 7–Ca 11)** và tự nhận **Tùy chỉnh** khi tick lẻ.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v2.0.0` và mở rộng `tests/verify.js` lên **52/52 PASS**.
+
 ## [1.9.4] - 2026-12-11
 
 ### Nâng cấp bảo mật Google Drive Auth theo chuẩn Sign In With Google (IETF Patterns C & D)

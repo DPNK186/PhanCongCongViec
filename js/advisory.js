@@ -229,6 +229,8 @@
     switch (v.code) {
       case 'family_even': return 'Miễn GĐ chẵn';
       case 'family_odd': return 'Miễn GĐ lẻ';
+      case 'family_even_weekend': return 'Miễn GĐ chẵn (cuối tuần)';
+      case 'family_odd_weekend': return 'Miễn GĐ lẻ (cuối tuần)';
       case 'family_even_next_morning': return 'Miễn GĐ chẵn (hôm sau)';
       case 'family_odd_next_morning': return 'Miễn GĐ lẻ (hôm sau)';
       case 'rank_slot_restricted': return 'Đối tượng không gác Ca ' + (slot ? slot.id : '');
@@ -568,8 +570,9 @@
       } else {
         reasons.push('khoảng nghỉ với ca gần nhất đạt ' + restHours.toFixed(1) + 'h');
       }
-      if (slot.isFamilyRestWindow && member.group !== 'standard') {
-        reasons.push('không vướng quy định khu gia đình ngày ' + (day % 2 === 0 ? 'chẵn' : 'lẻ'));
+      var isWkAdv = Scheduler.isWeekendDay(year, month, day);
+      if ((slot.isFamilyRestWindow || (isWkAdv && slot.isFamilyWeekendRest)) && member.group !== 'standard') {
+        reasons.push('không vướng quy định khu gia đình ' + (isWkAdv ? 'cuối tuần ' : '') + 'ngày ' + (day % 2 === 0 ? 'chẵn' : 'lẻ'));
       }
 
       var rationale = 'Đề xuất phân công ' + member.name + ' vào ca ' + slot.label

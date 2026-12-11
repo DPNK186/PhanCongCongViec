@@ -6,7 +6,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'lich-gac-dpne03-v1.9.4';
+var CACHE_NAME = 'lich-gac-dpne03-v2.0.0';
 var PRECACHE_URLS = [
   './',
   './index.html',

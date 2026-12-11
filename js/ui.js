@@ -1593,14 +1593,6 @@
           + '      <option value="evening"' + (sl.category === 'evening' ? ' selected' : '') + '>Chiều/Tối</option>'
           + '      <option value="night"' + (sl.category === 'night' ? ' selected' : '') + '>Đêm</option>'
           + '    </select>'
-          + '    <label class="slot-fam-check" title="Áp dụng quy định miễn trực khu gia đình ngày chẵn/lẻ cho ca này">'
-          + '      <input type="checkbox" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="isFamilyRestWindow"' + (sl.isFamilyRestWindow ? ' checked' : '') + '>'
-          + '      <span>Miễn GĐ</span>'
-          + '    </label>'
-          + '    <label class="slot-fam-check" title="Miễn ca sáng hôm sau cho Khu GĐ (GĐ Lẻ miễn ngày chẵn, GĐ Chẵn miễn ngày lẻ)">'
-          + '      <input type="checkbox" data-action="edit-slot-field" data-slot-id="' + sl.id + '" data-field="isFamilyNextMorningRest"' + (sl.isFamilyNextMorningRest ? ' checked' : '') + '>'
-          + '      <span>Miễn GĐ hôm sau</span>'
-          + '    </label>'
           + '  </div>'
           + '</div>';
       }
@@ -1632,19 +1624,39 @@
         rgHtml += '</tr>';
       }
 
-      rgHtml += '<tr class="rg-section-row"><td colspan="' + (allSlots.length + 1) + '">Theo Nhóm Khu GĐ</td></tr>';
-      var gKeys = ['family_even', 'family_odd', 'standard'];
-      for (var gk = 0; gk < gKeys.length; gk++) {
-        var gKey = gKeys[gk];
-        var gMeta = Constants.GROUPS[gKey] || Constants.GROUPS.standard;
-        var gAllowed = Scheduler.getGroupAllowedSlotIds(gKey, state);
-        var gSet = {};
-        for (var ga = 0; ga < gAllowed.length; ga++) gSet[gAllowed[ga]] = true;
-        rgHtml += '<tr><td class="sticky-col"><span class="badge ' + gMeta.badgeClass + '">' + escapeHtml(gMeta.shortLabel) + '</span> <span class="day-meta">(' + gAllowed.length + '/' + allSlots.length + ')</span></td>';
-        for (var gs = 0; gs < allSlots.length; gs++) {
-          var sidG = allSlots[gs].id;
-          rgHtml += '<td><input type="checkbox" data-action="toggle-group-slot" data-group-key="' + gKey + '" data-slot-id="' + sidG + '"'
-            + (gSet[sidG] ? ' checked' : '') + ' aria-label="' + escapeHtml(gMeta.label + ' Ca ' + sidG) + '"></td>';
+      rgHtml += '<tr class="rg-section-row"><td colspan="' + (allSlots.length + 1) + '">Theo Nhóm Khu GĐ (Chẵn &harr; Lẻ · tích = được gác, bỏ tích = miễn)</td></tr>';
+      var familyRows = [
+        {
+          field: 'isFamilyRestWindow',
+          badgeClass: 'badge-even',
+          label: 'GĐ ngày thường',
+          title: 'Áp dụng cho GĐ Chẵn vào ngày chẵn (T2–T6) và GĐ Lẻ vào ngày lẻ (T2–T6). Tích = được phép gác, bỏ tích = miễn trực.'
+        },
+        {
+          field: 'isFamilyWeekendRest',
+          badgeClass: 'badge-odd',
+          label: 'GĐ cuối tuần',
+          title: 'Áp dụng cho GĐ Chẵn vào ngày chẵn cuối tuần (T7/CN) và GĐ Lẻ vào ngày lẻ cuối tuần (T7/CN). Tích = được phép gác, bỏ tích = miễn trực.'
+        },
+        {
+          field: 'isFamilyNextMorningRest',
+          badgeClass: 'badge-std',
+          label: 'GĐ hôm sau',
+          title: 'Áp dụng cho ngày ngược chẵn/lẻ hôm sau (GĐ Chẵn ngày lẻ · GĐ Lẻ ngày chẵn). Tích = được phép gác, bỏ tích = miễn trực.'
+        }
+      ];
+      for (var fr = 0; fr < familyRows.length; fr++) {
+        var fRow = familyRows[fr];
+        var fAllowedCount = 0;
+        for (var fc = 0; fc < allSlots.length; fc++) {
+          if (!allSlots[fc][fRow.field]) fAllowedCount++;
+        }
+        rgHtml += '<tr title="' + escapeHtml(fRow.title) + '"><td class="sticky-col"><span class="badge ' + fRow.badgeClass + '">' + escapeHtml(fRow.label) + '</span> <span class="day-meta">(' + fAllowedCount + '/' + allSlots.length + ')</span></td>';
+        for (var fs = 0; fs < allSlots.length; fs++) {
+          var slF = allSlots[fs];
+          var isAllowedF = !slF[fRow.field];
+          rgHtml += '<td><input type="checkbox" data-action="toggle-family-slot" data-field="' + fRow.field + '" data-slot-id="' + slF.id + '"'
+            + (isAllowedF ? ' checked' : '') + ' aria-label="' + escapeHtml(fRow.label + ' Ca ' + slF.id) + '"></td>';
         }
         rgHtml += '</tr>';
       }
@@ -1653,9 +1665,60 @@
       rgEl.innerHTML = rgHtml;
     }
 
-    var summaryEl = document.getElementById('active-slots-summary');
-    if (summaryEl) {
-      summaryEl.textContent = totalHours.toFixed(1) + ' giờ / ' + settings.activeSlotIds.length + ' ca';
+    var activeIdsSorted = (settings.activeSlotIds || []).slice().sort(function (a, b) { return a - b; });
+    var isSamePreset = function (presetIds) {
+      if (!presetIds || activeIdsSorted.length !== presetIds.length) return false;
+      for (var pi = 0; pi < presetIds.length; pi++) {
+        if (activeIdsSorted[pi] !== presetIds[pi]) return false;
+      }
+      return true;
+    };
+    var currentShiftMode = isSamePreset(Constants.SHIFT_PRESETS.all11)
+      ? 'all11'
+      : (isSamePreset(Constants.SHIFT_PRESETS.day6)
+        ? 'day6'
+        : (isSamePreset(Constants.SHIFT_PRESETS.night5) ? 'night5' : 'custom'));
+
+    var sumPresetHours = function (presetIds) {
+      var hSum = 0;
+      var pSet = {};
+      for (var hi = 0; hi < presetIds.length; hi++) pSet[presetIds[hi]] = true;
+      for (var hs = 0; hs < allSlots.length; hs++) {
+        if (pSet[allSlots[hs].id]) hSum += allSlots[hs].hours;
+      }
+      return hSum;
+    };
+
+    var btnP11 = document.getElementById('btn-preset-11');
+    var btnP6 = document.getElementById('btn-preset-day6');
+    var btnP5 = document.getElementById('btn-preset-night5');
+    if (btnP11) {
+      btnP11.classList.toggle('btn-primary', currentShiftMode === 'all11');
+      btnP11.classList.toggle('btn-secondary', currentShiftMode !== 'all11');
+    }
+    if (btnP6) {
+      btnP6.classList.toggle('btn-primary', currentShiftMode === 'day6');
+      btnP6.classList.toggle('btn-secondary', currentShiftMode !== 'day6');
+    }
+    if (btnP5) {
+      btnP5.classList.toggle('btn-primary', currentShiftMode === 'night5');
+      btnP5.classList.toggle('btn-secondary', currentShiftMode !== 'night5');
+    }
+
+    var shiftModeSel = document.getElementById('select-shift-mode');
+    if (shiftModeSel) {
+      var optAll11 = shiftModeSel.querySelector('option[value="all11"]');
+      var optDay6 = shiftModeSel.querySelector('option[value="day6"]');
+      var optNight5 = shiftModeSel.querySelector('option[value="night5"]');
+      var optCustom = shiftModeSel.querySelector('option[value="custom"]');
+      if (optAll11) optAll11.textContent = 'Gác cả ngày — 11 ca (' + sumPresetHours(Constants.SHIFT_PRESETS.all11).toFixed(1) + ' giờ)';
+      if (optDay6) optDay6.textContent = 'Chỉ gác ngày — 6 ca (Ca 1–6 · ' + sumPresetHours(Constants.SHIFT_PRESETS.day6).toFixed(1) + ' giờ)';
+      if (optNight5) optNight5.textContent = 'Chỉ gác đêm — 5 ca (Ca 7–11 · ' + sumPresetHours(Constants.SHIFT_PRESETS.night5).toFixed(1) + ' giờ)';
+      if (optCustom) {
+        optCustom.textContent = 'Tùy chỉnh — ' + settings.activeSlotIds.length + ' ca (' + totalHours.toFixed(1) + ' giờ)';
+        optCustom.hidden = currentShiftMode !== 'custom';
+      }
+      shiftModeSel.value = currentShiftMode;
     }
 
     var badgeEl = document.getElementById('settings-summary-badge');
@@ -1938,18 +2001,26 @@
     });
 
     var dayParityLabel = day % 2 === 0 ? 'Ngày chẵn' : 'Ngày lẻ';
-    var title = 'Ca ' + slot.id + ' (' + slot.label + ') · ' + State.pad2(day) + '/' + State.pad2(month) + '/' + year + ' (' + dayParityLabel + ')';
+    var isWkModal = Scheduler.isWeekendDay(year, month, day);
+    var title = 'Ca ' + slot.id + ' (' + slot.label + ') · ' + State.pad2(day) + '/' + State.pad2(month) + '/' + year + ' (' + dayParityLabel + (isWkModal ? ' · Cuối tuần' : '') + ')';
     var html = '';
+
+    var sameDayGroupLabel = day % 2 === 0 ? 'Khu GĐ ngày chẵn' : 'Khu GĐ ngày lẻ';
+    var nextDayGroupLabel = day % 2 === 0 ? 'Khu GĐ ngày lẻ' : 'Khu GĐ ngày chẵn';
+    var ruleParts = [];
+    if (isWkModal ? slot.isFamilyWeekendRest : slot.isFamilyRestWindow) {
+      ruleParts.push('Miễn trực ' + (isWkModal ? 'cuối tuần ' : '') + 'cho <strong>' + sameDayGroupLabel + '</strong>');
+    }
+    if (slot.isFamilyNextMorningRest) {
+      ruleParts.push('miễn sáng hôm sau cho <strong>' + nextDayGroupLabel + '</strong>');
+    }
+    var ruleText = ruleParts.length > 0
+      ? (ruleParts.join(' và ') + '.')
+      : 'Ca ban ngày — áp dụng theo cấu hình Đối tượng & Nhóm.';
 
     html += '<div class="modal-section">';
     html += '<div class="meta-note" style="margin-bottom:8px">'
-      + '<span><strong>Quy tắc ca này:</strong> '
-      + (slot.isFamilyRestWindow
-        ? 'Miễn trực <strong>' + (day % 2 === 0 ? 'Khu GĐ ngày chẵn' : 'Khu GĐ ngày lẻ') + '</strong>.'
-        : (slot.isFamilyNextMorningRest
-          ? 'Miễn trực sáng hôm sau cho <strong>' + (day % 2 === 0 ? 'Khu GĐ ngày lẻ' : 'Khu GĐ ngày chẵn') + '</strong>.'
-          : 'Ca ban ngày — áp dụng theo cấu hình Đối tượng & Nhóm.'))
-      + '</span></div>';
+      + '<span><strong>Quy tắc ca này:</strong> ' + ruleText + '</span></div>';
     var nowModal = new Date();
     var modalTodayISO = State.formatDateISO(nowModal.getFullYear(), nowModal.getMonth() + 1, nowModal.getDate());
     var holderAudit = holder

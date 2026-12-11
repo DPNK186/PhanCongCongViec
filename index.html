@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v1.9.4 · ĐPNE03</p>
+            <p class="brand-subtitle">v2.0.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -396,11 +396,12 @@
             </summary>
 
             <div class="collapsible-body">
-              <p class="card-desc" style="margin-bottom:10px">Bật/tắt các ca hoạt động và chỉnh giờ bắt đầu, kết thúc, phân loại hoặc miễn Khu GĐ cho từng ca.</p>
+              <p class="card-desc" style="margin-bottom:10px">Bật/tắt các ca hoạt động và chỉnh giờ bắt đầu, kết thúc hoặc phân loại cho từng ca.</p>
 
               <div class="preset-row">
-                <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-11">11 ca/ngày (24/24)</button>
-                <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-6">Chế độ 6 ca/ngày</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-11">Gác cả ngày (11 ca)</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-day6">Chỉ gác ngày (6 ca)</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="btn-preset-night5">Chỉ gác đêm (5 ca)</button>
                 <button type="button" class="btn btn-sm btn-outline" id="btn-reset-default-slots">Khôi phục giờ mặc định</button>
               </div>
 
@@ -410,7 +411,7 @@
               <div class="rank-group-header">
                 <div>
                   <h3 class="settings-subtitle">Điều chỉnh ca đảm nhiệm theo Đối tượng &amp; Nhóm</h3>
-                  <p class="card-desc" style="margin:2px 0 0">Tích chọn các ca được phép gác cho từng Đối tượng và Nhóm Khu GĐ. Ca hiệu lực của mỗi quân nhân là phần giao với tùy chỉnh riêng.</p>
+                  <p class="card-desc" style="margin:2px 0 0">Tích chọn các ca được phép gác theo Đối tượng và theo quy tắc ngày chẵn/lẻ, cuối tuần của Nhóm Khu GĐ (bỏ tích = miễn gác).</p>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline" id="btn-reset-rank-group-slots">Mặc định ca nhóm</button>
               </div>
@@ -429,8 +430,13 @@
                   </select>
                 </div>
                 <div class="form-field">
-                  <label>Tổng giờ các ca đang bật / ngày</label>
-                  <div id="active-slots-summary" class="static-pill">24.0 giờ / 11 ca</div>
+                  <label for="select-shift-mode">Chế độ tổng ca gác / ngày</label>
+                  <select id="select-shift-mode">
+                    <option value="all11">Gác cả ngày — 11 ca (24.0 giờ)</option>
+                    <option value="day6">Chỉ gác ngày — 6 ca (Ca 1–6 · 15.5 giờ)</option>
+                    <option value="night5">Chỉ gác đêm — 5 ca (Ca 7–11 · 8.5 giờ)</option>
+                    <option value="custom" disabled>Tùy chỉnh</option>
+                  </select>
                 </div>
               </div>
             </div>

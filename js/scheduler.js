@@ -278,13 +278,26 @@
     };
   }
 
-  function getFamilyExemptReason(member, day, slot) {
+  function getFamilyExemptReason(member, day, slot, isWeekendOrYear, month) {
     if (!member || !slot) return null;
     if (member.group !== 'family_even' && member.group !== 'family_odd') return null;
     var isOfficer = member.rank === 'officer';
-    if (slot.isFamilyRestWindow || isOfficer) {
-      if (member.group === 'family_even' && day % 2 === 0) return 'family_even';
-      if (member.group === 'family_odd' && day % 2 !== 0) return 'family_odd';
+    var isWk = false;
+    if (typeof isWeekendOrYear === 'boolean') {
+      isWk = isWeekendOrYear;
+    } else if (typeof isWeekendOrYear === 'number' && typeof month === 'number') {
+      isWk = isWeekendDay(isWeekendOrYear, month, day);
+    }
+    var isSameDayExempt = isWk
+      ? (slot.isFamilyWeekendRest || isOfficer)
+      : (slot.isFamilyRestWindow || isOfficer);
+    if (isSameDayExempt) {
+      if (member.group === 'family_even' && day % 2 === 0) {
+        return (isWk && !slot.isFamilyRestWindow) ? 'family_even_weekend' : 'family_even';
+      }
+      if (member.group === 'family_odd' && day % 2 !== 0) {
+        return (isWk && !slot.isFamilyRestWindow) ? 'family_odd_weekend' : 'family_odd';
+      }
     }
     if (slot.isFamilyNextMorningRest) {
       if (member.group === 'family_odd' && day % 2 === 0) return 'family_odd_next_morning';
@@ -293,8 +306,8 @@
     return null;
   }
 
-  function isFamilyExemptOnSlot(member, day, slot) {
-    return getFamilyExemptReason(member, day, slot) !== null;
+  function isFamilyExemptOnSlot(member, day, slot, isWeekendOrYear, month) {
+    return getFamilyExemptReason(member, day, slot, isWeekendOrYear, month) !== null;
   }
 
   function checkHardConstraints(params) {
@@ -375,7 +388,8 @@
       });
     }
 
-    var famExempt = getFamilyExemptReason(member, day, slot);
+    var isWkDay = isWeekendDay(year, month, day);
+    var famExempt = getFamilyExemptReason(member, day, slot, isWkDay);
     if (famExempt === 'family_even') {
       hardViolations.push({
         code: 'family_even',
@@ -385,6 +399,16 @@
       hardViolations.push({
         code: 'family_odd',
         label: 'Miễn trực khu gia đình ngày lẻ (Ca ' + slot.id + ': ' + slot.label + ')'
+      });
+    } else if (famExempt === 'family_even_weekend') {
+      hardViolations.push({
+        code: 'family_even_weekend',
+        label: 'Miễn trực cuối tuần ngày chẵn (Khu GĐ ngày chẵn - Ca ' + slot.id + ': ' + slot.label + ')'
+      });
+    } else if (famExempt === 'family_odd_weekend') {
+      hardViolations.push({
+        code: 'family_odd_weekend',
+        label: 'Miễn trực cuối tuần ngày lẻ (Khu GĐ ngày lẻ - Ca ' + slot.id + ': ' + slot.label + ')'
       });
     } else if (famExempt === 'family_odd_next_morning') {
       hardViolations.push({
@@ -630,7 +654,7 @@
         for (var asIdx = 0; asIdx < activeSlots.length; asIdx++) {
           var actSlot = activeSlots[asIdx];
           if (!allowedSet[actSlot.id]) continue;
-          if (isFamilyExemptOnSlot(m, d, actSlot)) continue;
+          if (isFamilyExemptOnSlot(m, d, actSlot, isWk)) continue;
           memSlotEligible[actSlot.id] += 1;
           totalEligibleDaysBySlot[actSlot.id] += 1;
           if (isWk) wkSlotDays += 1;

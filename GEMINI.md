@@ -3,7 +3,7 @@
 ## 1. Tổng quan Dự án
 - **Tên ứng dụng:** Lịch Gác — Điều Phối Ca Trực Thông Minh
 - **Tác giả:** `ĐPNE03`
-- **Phiên bản hiện tại:** `v1.9.4`
+- **Phiên bản hiện tại:** `v2.0.0`
 - **Kiến trúc:** Single-Page Application (SPA) thuần client-side, **100% offline-first**, triển khai tĩnh trên **GitHub Pages** và hỗ trợ **PWA** (`manifest.json` + `sw.js`). Không có backend server hay build bundler.
 - **Lưu trữ dữ liệu:** Lưu đồng bộ tại `LocalStorage` (`guard_scheduler_state_v2`) và sao lưu tự động tại `IndexedDB` (`GuardSchedulerDB`).
 

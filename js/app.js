@@ -1222,16 +1222,40 @@
     });
 
     // Shift settings & editable slot times
-    document.getElementById('btn-preset-11').addEventListener('click', function () {
-      commitMutation(function (st) {
-        st.settings.activeSlotIds = Constants.SHIFT_PRESETS.all11.slice();
-      }, 'Đã chuyển sang cấu hình 11 ca/ngày (24/24).');
-    });
-    document.getElementById('btn-preset-6').addEventListener('click', function () {
-      commitMutation(function (st) {
-        st.settings.activeSlotIds = Constants.SHIFT_PRESETS.sixShifts.slice();
-      }, 'Đã chuyển sang chế độ 6 ca/ngày.');
-    });
+    var applyShiftPreset = function (mode) {
+      if (mode === 'all11') {
+        commitMutation(function (st) {
+          st.settings.activeSlotIds = Constants.SHIFT_PRESETS.all11.slice();
+        }, 'Đã chuyển sang chế độ gác cả ngày (11 ca · 24/24).');
+      } else if (mode === 'day6') {
+        commitMutation(function (st) {
+          st.settings.activeSlotIds = Constants.SHIFT_PRESETS.day6.slice();
+        }, 'Đã chuyển sang chế độ chỉ gác ngày (6 ca: Ca 1–Ca 6).');
+      } else if (mode === 'night5') {
+        commitMutation(function (st) {
+          st.settings.activeSlotIds = Constants.SHIFT_PRESETS.night5.slice();
+        }, 'Đã chuyển sang chế độ chỉ gác đêm (5 ca: Ca 7–Ca 11).');
+      }
+    };
+
+    var btnPreset11 = document.getElementById('btn-preset-11');
+    if (btnPreset11) {
+      btnPreset11.addEventListener('click', function () { applyShiftPreset('all11'); });
+    }
+    var btnPresetDay6 = document.getElementById('btn-preset-day6');
+    if (btnPresetDay6) {
+      btnPresetDay6.addEventListener('click', function () { applyShiftPreset('day6'); });
+    }
+    var btnPresetNight5 = document.getElementById('btn-preset-night5');
+    if (btnPresetNight5) {
+      btnPresetNight5.addEventListener('click', function () { applyShiftPreset('night5'); });
+    }
+    var selShiftMode = document.getElementById('select-shift-mode');
+    if (selShiftMode) {
+      selShiftMode.addEventListener('change', function (e) {
+        applyShiftPreset(e.target.value);
+      });
+    }
     document.getElementById('btn-reset-default-slots').addEventListener('click', function () {
       commitMutation(function (st) {
         st.settings.customSlots = State.normalizeCustomSlots(Constants.TIME_SLOTS);
@@ -1311,6 +1335,20 @@
             st.settings.rankAllowedSlots = st.settings.rankAllowedSlots || State.cloneDeep(Constants.DEFAULT_RANK_ALLOWED_SLOTS);
             st.settings.rankAllowedSlots[rankKey] = nextList;
           }, 'Đã cập nhật ca đảm nhiệm cho đối tượng.');
+        } else if (act === 'toggle-family-slot') {
+          var famField = cb.getAttribute('data-field');
+          if (famField !== 'isFamilyRestWindow' && famField !== 'isFamilyWeekendRest' && famField !== 'isFamilyNextMorningRest') return;
+          var famPatch = {};
+          famPatch[famField] = !cb.checked;
+          var famRes = State.updateCustomSlot(appState.settings, slotId, famPatch);
+          if (!famRes.ok) {
+            UI.showToast(famRes.error, 'danger');
+            refreshUI();
+            return;
+          }
+          commitMutation(function (st) {
+            st.settings.customSlots = famRes.customSlots;
+          }, 'Đã cập nhật quy tắc Khu GĐ cho Ca ' + slotId + '.');
         } else if (act === 'toggle-group-slot') {
           var groupKey = cb.getAttribute('data-group-key');
           var curG = Scheduler.getGroupAllowedSlotIds(groupKey, appState);
@@ -1337,7 +1375,17 @@
         commitMutation(function (st) {
           st.settings.rankAllowedSlots = State.cloneDeep(Constants.DEFAULT_RANK_ALLOWED_SLOTS);
           st.settings.groupAllowedSlots = State.cloneDeep(Constants.DEFAULT_GROUP_ALLOWED_SLOTS);
-        }, 'Đã khôi phục mặc định ca đảm nhiệm theo Đối tượng & Nhóm.', 'info');
+          var curSlots = State.normalizeCustomSlots(st.settings.customSlots);
+          for (var ri = 0; ri < curSlots.length; ri++) {
+            var defSl = Constants.TIME_SLOTS[ri];
+            if (defSl) {
+              curSlots[ri].isFamilyRestWindow = defSl.isFamilyRestWindow;
+              curSlots[ri].isFamilyWeekendRest = defSl.isFamilyWeekendRest;
+              curSlots[ri].isFamilyNextMorningRest = defSl.isFamilyNextMorningRest;
+            }
+          }
+          st.settings.customSlots = curSlots;
+        }, 'Đã khôi phục mặc định ca đảm nhiệm theo Đối tượng & Nhóm Khu GĐ.', 'info');
       });
     }
 
