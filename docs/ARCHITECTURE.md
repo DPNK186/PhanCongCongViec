@@ -88,3 +88,16 @@ Mỗi ca lưu `startTime` (`HH:MM`), `endTime` (`HH:MM`), `category` (`day` | `e
 1. Service Worker precache toàn bộ giao diện, script và bộ icon `assets/`.
 2. Khi có phiên bản mới trên GitHub Pages, `reg.installing` chuyển sang `installed` trong khi vẫn có `controller` cũ, và `js/pwa.js` mở banner đếm ngược 3 giây ở đầu trang.
 3. Hết 3 giây (hoặc khi người dùng bấm **Tải lại ngay**), trang gửi `{ type: 'SKIP_WAITING' }` tới worker mới và tải lại 1 lần.
+
+---
+
+## 5. Đồng bộ Google Drive & Bảo mật phiên đăng nhập (`js/tokenStore.js`, `js/crypto.js`, `js/sync.js`)
+
+1. **Lưu trữ Token theo IETF OAuth 2.0 Patterns C & D (`js/tokenStore.js`):**
+   - **Access Token (Pattern C):** Chỉ giữ trong RAM closure của module, không ghi xuống `localStorage`/`sessionStorage`, tự hết hiệu lực trước ngưỡng 60 giây.
+   - **Refresh Token (Pattern D — Offline PWA):** Mã hóa `AES-256-GCM` (IV 12 bytes ngẫu nhiên) bằng `CryptoKey` không thể xuất (`extractable: false`) lưu tại IndexedDB riêng biệt `GuardSchedulerAuthVault`. Tự động di trú dữ liệu legacy từ `localStorage` mà không bắt người dùng đăng nhập lại.
+2. **Tuân thủ Google Identity Services (`js/sync.js`):**
+   - Nạp lazy script `https://accounts.google.com/gsi/client` theo sự kiện `load` / `error` (không dùng polling `setInterval`), có `error_callback` xử lý popup bị chặn hoặc đóng ngang, và gọi `oauth2.revoke()` + `id.disableAutoSelect()` khi ngắt kết nối.
+3. **Khuyến nghị Header CSP / COOP khi tự host (ngoài GitHub Pages):**
+   - `Cross-Origin-Opener-Policy: same-origin-allow-popups` để popup GIS truyền kết quả qua `postMessage`.
+   - `Content-Security-Policy`: cho phép `script-src 'self' https://accounts.google.com/gsi/client`, `frame-src https://accounts.google.com/gsi/`, `connect-src https://accounts.google.com/gsi/ https://www.googleapis.com https://fuel-tracker-dpne03.dpn-e103a.workers.dev`.

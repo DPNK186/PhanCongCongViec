@@ -12,18 +12,25 @@
     module.exports = factory(
       require('./constants.js'),
       require('./state.js'),
-      require('./crypto.js')
+      require('./crypto.js'),
+      require('./tokenStore.js')
     );
   } else {
     root.GuardApp = root.GuardApp || {};
     root.GuardApp.Sync = factory(
       root.GuardApp.Constants,
       root.GuardApp.State,
-      root.GuardApp.Crypto
+      root.GuardApp.Crypto,
+      root.GuardApp.TokenStore
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Constants, State, Crypto) {
+})(typeof self !== 'undefined' ? self : this, function (Constants, State, Crypto, TokenStore) {
   'use strict';
+
+  // Di trú an toàn token cũ từ localStorage sang bộ nhớ RAM + WebCrypto Vault (IETF Patterns C & D)
+  if (typeof window !== 'undefined' && TokenStore && typeof TokenStore.migrateLegacyTokens === 'function') {
+    TokenStore.migrateLegacyTokens().catch(function () {});
+  }
 
   var CFG = Constants.SYNC_CONFIG || {
     googleClientId: '',
@@ -40,9 +47,7 @@
   var AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // Tối thiểu 1 giờ giữa các lần auto-sync nền
 
   var KEYS = {
-    accessToken: PREFIX + 'access_token',
-    tokenExpiresAt: PREFIX + 'token_expires_at',
-    refreshToken: PREFIX + 'refresh_token',
+    hasRefreshVault: PREFIX + 'has_refresh_vault',
     loggedIn: PREFIX + 'logged_in',
     lastSynced: PREFIX + 'last_synced',
     lastAutoSync: PREFIX + 'last_auto_sync',
@@ -175,16 +180,11 @@
   }
 
   function hasRefreshToken() {
-    return Boolean(lsGet(KEYS.refreshToken));
+    return Boolean(TokenStore && TokenStore.hasRefreshTokenSync());
   }
 
   function getAccessToken() {
-    var token = lsGet(KEYS.accessToken);
-    var expiresAt = parseInt(lsGet(KEYS.tokenExpiresAt) || '0', 10);
-    if (token && expiresAt && (Date.now() + 60000 < expiresAt)) {
-      return token;
-    }
-    return null;
+    return TokenStore ? TokenStore.getAccessToken() : null;
   }
 
   function isRememberPassphrase() {
@@ -383,31 +383,59 @@
     }
 
     runtime.gisScriptPromise = new Promise(function (resolve) {
-      var existing = document.querySelector('script[data-gis-sdk="true"]');
-      if (!existing) {
-        var script = document.createElement('script');
-        script.src = 'https://accounts.google.com/gsi/client';
-        script.async = true;
-        script.defer = true;
-        script.setAttribute('data-gis-sdk', 'true');
-        script.onerror = function () {
-          runtime.gisScriptPromise = null;
-          resolve(false);
-        };
-        document.head.appendChild(script);
+      var settled = false;
+      var scriptEl = document.querySelector('script[src*="accounts.google.com/gsi/client"]') || document.querySelector('script[data-gis-sdk="true"]');
+      var timer = null;
+
+      function cleanup() {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (scriptEl) {
+          scriptEl.removeEventListener('load', onLoad);
+          scriptEl.removeEventListener('error', onError);
+        }
       }
 
-      var started = Date.now();
-      var timer = setInterval(function () {
-        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
-          clearInterval(timer);
-          resolve(true);
-        } else if (Date.now() - started >= 7000) {
-          clearInterval(timer);
+      function finish(ok) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (!ok) {
           runtime.gisScriptPromise = null;
-          resolve(false);
         }
-      }, 150);
+        resolve(Boolean(ok));
+      }
+
+      function onLoad() {
+        finish(Boolean(window.google && window.google.accounts && window.google.accounts.oauth2));
+      }
+
+      function onError() {
+        finish(false);
+      }
+
+      timer = setTimeout(function () {
+        finish(Boolean(window.google && window.google.accounts && window.google.accounts.oauth2));
+      }, 7000);
+
+      if (!scriptEl) {
+        scriptEl = document.createElement('script');
+        scriptEl.src = 'https://accounts.google.com/gsi/client';
+        scriptEl.async = true;
+        scriptEl.defer = true;
+        scriptEl.setAttribute('data-gis-sdk', 'true');
+        scriptEl.addEventListener('load', onLoad, { once: true });
+        scriptEl.addEventListener('error', onError, { once: true });
+        document.head.appendChild(scriptEl);
+      } else {
+        scriptEl.addEventListener('load', onLoad, { once: true });
+        scriptEl.addEventListener('error', onError, { once: true });
+        if (window.google && window.google.accounts && window.google.accounts.oauth2) {
+          finish(true);
+        }
+      }
     });
 
     return runtime.gisScriptPromise;
@@ -428,15 +456,17 @@
 
   function saveTokenSession(accessToken, expiresIn, refreshToken) {
     var ttl = parseInt(expiresIn, 10) || 3600;
-    var expiresAt = Date.now() + ttl * 1000;
-    lsSet(KEYS.accessToken, accessToken);
-    lsSet(KEYS.tokenExpiresAt, String(expiresAt));
-    lsSet(KEYS.loggedIn, 'true');
-    if (refreshToken) {
-      lsSet(KEYS.refreshToken, refreshToken);
+    if (TokenStore) {
+      TokenStore.setAccessToken(accessToken, ttl);
     }
+    lsSet(KEYS.loggedIn, 'true');
     scheduleProactiveRefresh(ttl);
-    emitSyncEvent({ type: 'session-updated' });
+    var persistPromise = (refreshToken && TokenStore)
+      ? TokenStore.saveRefreshToken(refreshToken)
+      : Promise.resolve(false);
+    return persistPromise.then(function () {
+      emitSyncEvent({ type: 'session-updated' });
+    });
   }
 
   function warmupWorker(force) {
@@ -497,28 +527,45 @@
   }
 
   function refreshTokenViaWorker() {
-    if (!WORKER_URL || !isOnline()) return Promise.resolve(false);
-    var refreshToken = lsGet(KEYS.refreshToken);
-    if (!refreshToken) return Promise.resolve(false);
+    if (!WORKER_URL || !isOnline() || !TokenStore) return Promise.resolve(false);
 
-    return fetch(WORKER_URL + '/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: refreshToken })
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok || !data.access_token) {
-          if (data.code === 'invalid_grant') {
-            lsRemove(KEYS.refreshToken);
+    return TokenStore.getRefreshToken().then(function (refreshToken) {
+      if (!refreshToken) return false;
+      return fetch(WORKER_URL + '/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data.access_token) {
+            if (data.code === 'invalid_grant') {
+              TokenStore.clearAccessToken();
+              return TokenStore.clearRefreshToken().then(function () {
+                emitSyncEvent({ type: 'session-expired' });
+                return false;
+              });
+            }
+            return false;
           }
-          return false;
-        }
-        saveTokenSession(data.access_token, data.expires_in);
-        return true;
+          return saveTokenSession(data.access_token, data.expires_in).then(function () {
+            return true;
+          });
+        });
       });
     }).catch(function () {
       return false;
     });
+  }
+
+  function formatGisPopupError(err) {
+    var errType = err && err.type ? String(err.type) : '';
+    if (errType === 'popup_failed_to_open') {
+      return 'Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép popup rồi thử lại.';
+    }
+    if (errType === 'popup_closed') {
+      return 'Bạn đã đóng cửa sổ đăng nhập Google.';
+    }
+    return (err && (err.message || errType)) || 'Đăng nhập Google không thành công.';
   }
 
   function initTokenClient() {
@@ -527,24 +574,34 @@
       return null;
     }
 
+    function settleTokenAttempt(ok, errorMessage) {
+      var tokenResolvers = runtime.pendingTokenResolvers.slice();
+      runtime.pendingTokenResolvers = [];
+      for (var i = 0; i < tokenResolvers.length; i++) {
+        tokenResolvers[i](ok);
+      }
+      var loginResolvers = runtime.pendingLoginResolvers.slice();
+      runtime.pendingLoginResolvers = [];
+      for (var j = 0; j < loginResolvers.length; j++) {
+        loginResolvers[j](ok ? { ok: true } : { ok: false, error: errorMessage || 'Đăng nhập bị hủy.' });
+      }
+    }
+
     runtime.tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: CFG.googleClientId,
       scope: CFG.scopes,
       callback: function (tokenResponse) {
         var ok = Boolean(tokenResponse && !tokenResponse.error && tokenResponse.access_token);
         if (ok) {
-          saveTokenSession(tokenResponse.access_token, tokenResponse.expires_in);
+          saveTokenSession(tokenResponse.access_token, tokenResponse.expires_in).then(function () {
+            settleTokenAttempt(true);
+          });
+          return;
         }
-        var tokenResolvers = runtime.pendingTokenResolvers.slice();
-        runtime.pendingTokenResolvers = [];
-        for (var i = 0; i < tokenResolvers.length; i++) {
-          tokenResolvers[i](ok);
-        }
-        var loginResolvers = runtime.pendingLoginResolvers.slice();
-        runtime.pendingLoginResolvers = [];
-        for (var j = 0; j < loginResolvers.length; j++) {
-          loginResolvers[j](ok ? { ok: true } : { ok: false, error: (tokenResponse && tokenResponse.error) || 'Đăng nhập bị hủy.' });
-        }
+        settleTokenAttempt(false, (tokenResponse && tokenResponse.error) || 'Đăng nhập bị hủy.');
+      },
+      error_callback: function (err) {
+        settleTokenAttempt(false, formatGisPopupError(err));
       }
     });
     return runtime.tokenClient;
@@ -556,6 +613,14 @@
       return null;
     }
 
+    function settleCodeAttempt(result) {
+      var resolvers = runtime.pendingLoginResolvers.slice();
+      runtime.pendingLoginResolvers = [];
+      for (var i = 0; i < resolvers.length; i++) {
+        resolvers[i](result);
+      }
+    }
+
     runtime.codeClient = window.google.accounts.oauth2.initCodeClient({
       client_id: CFG.googleClientId,
       scope: CFG.scopes,
@@ -563,16 +628,8 @@
       access_type: 'offline',
       prompt: 'consent',
       callback: function (codeResponse) {
-        function settle(result) {
-          var resolvers = runtime.pendingLoginResolvers.slice();
-          runtime.pendingLoginResolvers = [];
-          for (var i = 0; i < resolvers.length; i++) {
-            resolvers[i](result);
-          }
-        }
-
         if (!codeResponse || codeResponse.error || !codeResponse.code) {
-          settle({ ok: false, error: (codeResponse && codeResponse.error) || 'Người dùng đã đóng cửa sổ đăng nhập Google.' });
+          settleCodeAttempt({ ok: false, error: (codeResponse && codeResponse.error) || 'Người dùng đã đóng cửa sổ đăng nhập Google.' });
           return;
         }
 
@@ -588,12 +645,16 @@
             if (!res.ok || !data.access_token) {
               throw new Error(data.error || 'Không thể đổi mã xác thực từ Cloudflare Worker.');
             }
-            saveTokenSession(data.access_token, data.expires_in, data.refresh_token);
-            settle({ ok: true, hasRefreshToken: Boolean(data.refresh_token) });
+            return saveTokenSession(data.access_token, data.expires_in, data.refresh_token).then(function () {
+              settleCodeAttempt({ ok: true, hasRefreshToken: Boolean(data.refresh_token) });
+            });
           });
         }).catch(function (err) {
-          settle({ ok: false, error: err && err.message ? err.message : 'Lỗi kết nối Cloudflare Worker.' });
+          settleCodeAttempt({ ok: false, error: err && err.message ? err.message : 'Lỗi kết nối Cloudflare Worker.' });
         });
+      },
+      error_callback: function (err) {
+        settleCodeAttempt({ ok: false, error: formatGisPopupError(err) });
       }
     });
     return runtime.codeClient;
@@ -682,9 +743,28 @@
       clearTimeout(runtime.proactiveRefreshTimer);
       runtime.proactiveRefreshTimer = null;
     }
-    lsRemove(KEYS.accessToken);
-    lsRemove(KEYS.tokenExpiresAt);
-    lsRemove(KEYS.refreshToken);
+
+    var currentToken = TokenStore ? TokenStore.getAccessToken() : null;
+    if (currentToken && typeof window !== 'undefined' && window.google && window.google.accounts && window.google.accounts.oauth2 && typeof window.google.accounts.oauth2.revoke === 'function') {
+      try {
+        window.google.accounts.oauth2.revoke(currentToken, function () {});
+      } catch (e) {
+        // Bỏ qua lỗi revoke khi offline
+      }
+    }
+    if (typeof window !== 'undefined' && window.google && window.google.accounts && window.google.accounts.id && typeof window.google.accounts.id.disableAutoSelect === 'function') {
+      try {
+        window.google.accounts.id.disableAutoSelect();
+      } catch (e) {
+        // Bỏ qua
+      }
+    }
+
+    if (TokenStore) {
+      TokenStore.clearAccessToken();
+      TokenStore.clearRefreshToken().catch(function () {});
+    }
+
     lsRemove(KEYS.loggedIn);
     lsRemove(KEYS.lastSynced);
     lsRemove(KEYS.lastAutoSync);

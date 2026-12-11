@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.4] - 2026-12-11
+
+### Nâng cấp bảo mật Google Drive Auth theo chuẩn Sign In With Google (IETF Patterns C & D)
+- **Lưu trữ Token bảo mật (`js/tokenStore.js`, `js/sync.js`):**
+  - **Pattern C (Access Token):** Chuyển `access_token` vào RAM closure của module, xóa sạch `lich_gac_gd_access_token` và `lich_gac_gd_token_expires_at` khỏi `localStorage`.
+  - **Pattern D (Refresh Token):** Mã hóa `refresh_token` bằng Web Crypto `AES-256-GCM` với khóa `CryptoKey` không thể xuất (`extractable: false`) trong IndexedDB riêng **`GuardSchedulerAuthVault`** (tách biệt khỏi `FuelTrackerAuthVault` và `GuardSchedulerDB`), kèm `migrateLegacyTokens()` tự động di trú không cần đăng nhập lại.
+- **Chuẩn hóa Google Identity Services (`js/sync.js`):**
+  - Thay `setInterval` polling trong `loadGoogleGisScript()` bằng event listener `load`/`error` xác định kèm timeout 7 giây.
+  - Bổ sung `error_callback` xử lý `popup_failed_to_open` và `popup_closed` cho cả `initTokenClient()` và `initCodeClient()`, tránh treo Promise đăng nhập.
+  - Nâng cấp `logout()` gọi `google.accounts.oauth2.revoke()` + `google.accounts.id.disableAutoSelect()` và dọn sạch RAM + `GuardSchedulerAuthVault`.
+- **PWA, Tài liệu & Kiểm thử (`index.html`, `sw.js`, `GEMINI.md`, `docs/ARCHITECTURE.md`, `tests/verify.js`):** Nạp và precache `js/tokenStore.js`, nâng `CACHE_NAME` lên `lich-gac-dpne03-v1.9.4`, bổ sung ghi chú CSP/COOP và mở rộng `tests/verify.js` lên **50/50 PASS**.
+
 ## [1.9.3] - 2026-12-09
 
 ### Cắt tuần tự Ca 1 → Ca 11 theo từng ngày, Chặn tối đa 2 ca/ngày & Cấm 2 ca nối đuôi

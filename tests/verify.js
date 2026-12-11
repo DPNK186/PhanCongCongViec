@@ -14,6 +14,7 @@ var Scheduler = require('../js/scheduler.js');
 var Advisory = require('../js/advisory.js');
 var Export = require('../js/export.js');
 var Crypto = require('../js/crypto.js');
+var TokenStore = require('../js/tokenStore.js');
 var Sync = require('../js/sync.js');
 
 var passed = 0;
@@ -1308,6 +1309,102 @@ test('47. Enforces max 2 shifts/day and blocks back-to-back shifts even when min
       dayCounts[d] = (dayCounts[d] || 0) + 1;
       assert(dayCounts[d] <= 2, m.name + ' has ' + dayCounts[d] + ' shifts on day ' + d);
     }
+  }
+});
+
+// 48. TokenStore: Lưu Access Token chỉ trong RAM (Pattern C), tự xóa legacy plaintext keys & cô lập Vault DB
+test('48. TokenStore keeps access token in memory only, enforces 60s buffer, and cleans legacy keys', function () {
+  assert.strictEqual(TokenStore.VAULT_DB_NAME, 'GuardSchedulerAuthVault');
+  var tsKeyNames = Object.keys(TokenStore.KEYS);
+  assert(tsKeyNames.length >= 4);
+  for (var i = 0; i < tsKeyNames.length; i++) {
+    assert(TokenStore.KEYS[tsKeyNames[i]].indexOf('lich_gac_gd_') === 0, 'Key ' + tsKeyNames[i] + ' must have lich_gac_gd_ prefix');
+  }
+
+  var hadLs = Object.prototype.hasOwnProperty.call(global, 'localStorage');
+  var prevLs = global.localStorage;
+  var store = {};
+  global.localStorage = {
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+    setItem: function (k, v) { store[k] = String(v); },
+    removeItem: function (k) { delete store[k]; }
+  };
+
+  try {
+    store[TokenStore.KEYS.legacyAccessToken] = 'old_plain_access';
+    store[TokenStore.KEYS.legacyExpiresAt] = String(Date.now() + 3600000);
+
+    TokenStore.setAccessToken('tok_abc', 3600);
+    assert.strictEqual(TokenStore.getAccessToken(), 'tok_abc');
+    assert.strictEqual(store[TokenStore.KEYS.legacyAccessToken], undefined, 'Legacy plaintext access token must be deleted');
+    assert.strictEqual(store[TokenStore.KEYS.legacyExpiresAt], undefined, 'Legacy expires_at must be deleted');
+
+    // Hết hạn trong ngưỡng 60s trước thời điểm hết hạn thực tế
+    assert.strictEqual(TokenStore.getAccessToken(Date.now() + 3550 * 1000), null);
+
+    TokenStore.clearAccessToken();
+    assert.strictEqual(TokenStore.getAccessToken(), null);
+  } finally {
+    TokenStore.clearAccessToken();
+    if (hadLs) global.localStorage = prevLs;
+    else delete global.localStorage;
+  }
+});
+
+// 49. Sync: Không lưu plaintext token vào localStorage; logout gọi oauth2.revoke & id.disableAutoSelect
+test('49. Sync omits plaintext token keys and calls GIS revoke + disableAutoSelect on logout', function () {
+  assert.strictEqual(Sync.KEYS.accessToken, undefined, 'Sync.KEYS must not store plaintext accessToken');
+  assert.strictEqual(Sync.KEYS.refreshToken, undefined, 'Sync.KEYS must not store plaintext refreshToken');
+  assert(Sync.KEYS.hasRefreshVault && Sync.KEYS.hasRefreshVault.indexOf('lich_gac_gd_') === 0);
+
+  var hadWin = Object.prototype.hasOwnProperty.call(global, 'window');
+  var prevWin = global.window;
+  var hadLs = Object.prototype.hasOwnProperty.call(global, 'localStorage');
+  var prevLs = global.localStorage;
+
+  var revokedToken = null;
+  var disableAutoSelectCount = 0;
+  var store = {};
+  store[Sync.KEYS.loggedIn] = 'true';
+  store[TokenStore.KEYS.hasRefreshVault] = 'true';
+
+  global.localStorage = {
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+    setItem: function (k, v) { store[k] = String(v); },
+    removeItem: function (k) { delete store[k]; }
+  };
+  global.window = {
+    google: {
+      accounts: {
+        oauth2: {
+          revoke: function (tok, cb) {
+            revokedToken = tok;
+            if (typeof cb === 'function') cb();
+          }
+        },
+        id: {
+          disableAutoSelect: function () {
+            disableAutoSelectCount++;
+          }
+        }
+      }
+    }
+  };
+
+  try {
+    TokenStore.setAccessToken('live_tok', 3600);
+    Sync.logout();
+    assert.strictEqual(revokedToken, 'live_tok');
+    assert.strictEqual(disableAutoSelectCount, 1);
+    assert.strictEqual(TokenStore.getAccessToken(), null);
+    assert.strictEqual(store[Sync.KEYS.loggedIn], undefined);
+    assert.strictEqual(store[TokenStore.KEYS.hasRefreshVault], undefined);
+  } finally {
+    TokenStore.clearAccessToken();
+    if (hadWin) global.window = prevWin;
+    else delete global.window;
+    if (hadLs) global.localStorage = prevLs;
+    else delete global.localStorage;
   }
 });
 
