@@ -1515,6 +1515,56 @@ test('51. Quick shift presets: all11, day6 (Ca 1-6), and night5 (Ca 7-11)', func
   assert(resNight.stats.memberMap['p01'].actualShifts > 0);
 });
 
+// 52. Chế độ bản nháp (draft) cho Tạo lịch/Cân đối, duyệt khóa/từ chối và sanitizeState
+test('52. Draft flag lifecycle for generated/rebalanced shifts, approve/reject, and sanitizeState', function () {
+  var st = State.createDefaultState(2026, 12);
+  var keyLocked = State.entryKey(1, 1);
+  var initEntries = {};
+  initEntries[keyLocked] = { day: 1, slotId: 1, memberId: 'p08', locked: true, draft: false, forced: false, relaxedRest: false, note: '' };
+  State.setMonthSchedule(st, 2026, 12, {
+    entries: initEntries,
+    generatedAt: null,
+    warnings: []
+  });
+
+  var res = Scheduler.generateSchedule({ state: st, year: 2026, month: 12, fromDay: 1, keepLocked: true });
+  assert.strictEqual(res.entries[keyLocked].locked, true);
+  assert.strictEqual(res.entries[keyLocked].draft, false, 'Locked preserved entry must remain non-draft');
+
+  var keyDraft = State.entryKey(2, 1);
+  assert(res.entries[keyDraft] && res.entries[keyDraft].memberId, 'Generated entry must have memberId');
+  assert.strictEqual(res.entries[keyDraft].locked, false);
+  assert.strictEqual(res.entries[keyDraft].draft, true, 'Newly generated entry must be marked draft');
+
+  // Duyệt (Approve) -> locked: true, draft: false; Từ chối (Reject) -> memberId: null, draft: false
+  res.entries[keyDraft].locked = true;
+  res.entries[keyDraft].draft = false;
+  var keyReject = State.entryKey(2, 2);
+  res.entries[keyReject].memberId = null;
+  res.entries[keyReject].locked = false;
+  res.entries[keyReject].draft = false;
+
+  // Thử trạng thái không nhất quán (locked: true + draft: true, hoặc memberId: null + draft: true) để sanitizeState tự chuẩn hóa
+  var keyEdge1 = State.entryKey(3, 1);
+  var keyEdge2 = State.entryKey(3, 2);
+  res.entries[keyEdge1].locked = true;
+  res.entries[keyEdge1].draft = true;
+  res.entries[keyEdge2].memberId = null;
+  res.entries[keyEdge2].draft = true;
+
+  State.setMonthSchedule(st, 2026, 12, { entries: res.entries, generatedAt: null, warnings: [] });
+  var clean = State.sanitizeState(st);
+  var cleanEntries = State.getMonthSchedule(clean, 2026, 12).entries;
+
+  assert.strictEqual(cleanEntries[keyDraft].locked, true);
+  assert.strictEqual(cleanEntries[keyDraft].draft, false);
+  assert.strictEqual(cleanEntries[keyReject].memberId, null);
+  assert.strictEqual(cleanEntries[keyReject].draft, false);
+  assert.strictEqual(cleanEntries[keyEdge1].draft, false, 'Locked entry cannot remain draft after sanitize');
+  assert.strictEqual(cleanEntries[keyEdge2].draft, false, 'Empty entry cannot remain draft after sanitize');
+  assert.strictEqual(cleanEntries[State.entryKey(4, 1)].draft, true, 'Unlocked assigned draft survives sanitizeState');
+});
+
 (function runAsyncTests() {
   var chain = Promise.resolve();
   for (var i = 0; i < asyncQueue.length; i++) {

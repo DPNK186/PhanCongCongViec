@@ -590,11 +590,14 @@
           var day = Number(ent.day);
           var slotId = Number(ent.slotId);
           if (!day || !slotId) continue;
+          var validMemberId = ent.memberId && memberIds[ent.memberId] ? ent.memberId : null;
+          var isLocked = Boolean(ent.locked);
           entries[entryKey(day, slotId)] = {
             day: day,
             slotId: slotId,
-            memberId: ent.memberId && memberIds[ent.memberId] ? ent.memberId : null,
-            locked: Boolean(ent.locked),
+            memberId: validMemberId,
+            locked: isLocked,
+            draft: Boolean(ent.draft && !isLocked && validMemberId),
             forced: Boolean(ent.forced),
             relaxedRest: Boolean(ent.relaxedRest),
             note: String(ent.note || '')

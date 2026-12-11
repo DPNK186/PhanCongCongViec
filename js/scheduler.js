@@ -1380,6 +1380,7 @@
             slotId: slot.id,
             memberId: prevEnt.memberId,
             locked: Boolean(prevEnt.locked),
+            draft: Boolean(prevEnt.draft && !prevEnt.locked),
             forced: Boolean(prevEnt.forced),
             relaxedRest: Boolean(prevEnt.relaxedRest),
             note: prevEnt.note || ''
@@ -1391,6 +1392,7 @@
             slotId: slot.id,
             memberId: null,
             locked: Boolean(prevEnt && prevEnt.locked),
+            draft: false,
             forced: false,
             relaxedRest: false,
             note: ''
@@ -1519,6 +1521,7 @@
           slotId: cell.slot.id,
           memberId: bestMemberId,
           locked: false,
+          draft: true,
           forced: false,
           relaxedRest: bestRelaxed,
           note: ''
@@ -1532,6 +1535,7 @@
           slotId: cell.slot.id,
           memberId: null,
           locked: false,
+          draft: false,
           forced: false,
           relaxedRest: false,
           note: 'Thiếu quân số khả dụng'

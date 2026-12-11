@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.0.1] - 2026-12-11
+
+### Bản nháp Tạo lịch (Approve/Reject), Mở khóa nhanh & Modal Xem theo ngày 4 cột + Swipe
+- **Chế độ Bản nháp (`draft`) cho Tạo lịch / Cân đối (`js/scheduler.js`, `js/state.js`, `js/ui.js`, `js/app.js`, `css/styles.css`):**
+  - Toàn bộ ca mới sinh tự động từ **Tạo lịch** / **Cân đối** được đánh dấu bản nháp (`draft: true`), giữ nguyên khả năng xem trước trong **Xem theo ngày**.
+  - Hiển thị viền nét đứt nhẹ cùng 2 nút nhỏ gọn **Approve (✓ xanh)** để duyệt & tự khóa ca và **Reject (✕ đỏ)** để xóa tên để trống ngay tại hàng dưới ô lịch (không che tên quân nhân, hỗ trợ Undo/Redo).
+- **Chế độ "Mở khóa" nhanh (`index.html`, `js/ui.js`, `js/app.js`, `css/styles.css`):**
+  - Thay nút **Xuất CSV lịch gác** tại thanh công cụ Tab 1 bằng nút **Mở khóa** (xuất CSV vẫn đầy đủ tại Tab 4); khi bật cho phép bấm/chạm liên tiếp các ô đang khóa để mở khóa ngay không cần mở modal từng ca.
+- **Nâng cấp Modal "Xem theo ngày" (`js/ui.js`, `js/app.js`, `css/styles.css`):**
+  - Bố cục bảng 4 cột rõ ràng: `Ca trực` · `Quân nhân` · `ĐT` (`SQ`/`QNCN`/`CS`) · `Nhóm` (`GĐ Chẵn`/`GĐ Lẻ`/`Tiêu chuẩn`).
+  - Loại bỏ hiển thị ngày bị trùng lặp 3 lần (chỉ hiện ngày 1 lần duy nhất dạng `T6, 11/12/2026` ở thanh điều hướng, bấm trực tiếp để chọn ngày); cố định vị trí nút `<` và `>`, đưa `Về hôm nay` xuống dòng phụ.
+  - Bổ sung thao tác **vuốt ngang (Swipe)** kèm animation trượt mượt để chuyển ngày trên cảm ứng và kéo chuột.
+- **PWA & Kiểm thử (`sw.js`, `tests/verify.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v2.0.1` và mở rộng `tests/verify.js` lên **53/53 PASS**.
+
 ## [2.0.0] - 2026-12-11
 
 ### Miễn trực trọn ngày cuối tuần Khu GĐ, Ma trận Khu GĐ theo Chẵn/Lẻ & Chọn nhanh chế độ 11/6/5 ca

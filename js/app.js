@@ -24,6 +24,7 @@
     categoryFilter: 'all',
     swapMode: false,
     swapSourceCell: null,
+    unlockMode: false,
     slotScope: 'month',
     slotMetric: 'both',
     summaryGroupBy: 'rank',
@@ -141,6 +142,7 @@
     appState.currentYear = y;
     appState.currentMonth = m;
     uiState.swapSourceCell = null;
+    uiState.unlockMode = false;
     State.saveState(appState);
     refreshUI();
   }
@@ -166,6 +168,27 @@
   }
 
   function handleCellClick(day, slotId) {
+    if (uiState.unlockMode) {
+      var unlockYear = appState.currentYear;
+      var unlockMonth = appState.currentMonth;
+      var curEntries = State.getMonthSchedule(appState, unlockYear, unlockMonth).entries || {};
+      var curEnt = curEntries[State.entryKey(day, slotId)];
+      if (curEnt && curEnt.locked) {
+        commitMutation(function (st) {
+          var sch = State.getMonthSchedule(st, unlockYear, unlockMonth);
+          var key = State.entryKey(day, slotId);
+          if (sch.entries[key]) {
+            sch.entries[key].locked = false;
+            sch.entries[key].draft = false;
+            State.setMonthSchedule(st, unlockYear, unlockMonth, sch);
+          }
+        }, 'Đã mở khóa Ca ' + slotId + ' ngày ' + State.pad2(day) + '/' + State.pad2(unlockMonth) + '.', 'info');
+      } else {
+        UI.showToast('Ca này hiện chưa bị khóa.', 'info');
+      }
+      return;
+    }
+
     if (!uiState.swapMode) {
       UI.openCellModal(getCtx(), day, slotId, false);
       return;
@@ -261,6 +284,7 @@
       appState.currentYear = targetYear;
       appState.currentMonth = targetMonth;
       uiState.swapSourceCell = null;
+      uiState.unlockMode = false;
       State.saveState(appState);
       refreshUI();
     }
@@ -306,15 +330,18 @@
     });
 
     // Per-menu CSV & Mass-edit Import
-    document.getElementById('btn-export-schedule-csv').addEventListener('click', function () {
-      Export.exportScheduleCSV({
-        state: appState,
-        year: appState.currentYear,
-        month: appState.currentMonth,
-        stats: currentStats
+    var exportSchedBtn = document.getElementById('btn-export-schedule-csv');
+    if (exportSchedBtn) {
+      exportSchedBtn.addEventListener('click', function () {
+        Export.exportScheduleCSV({
+          state: appState,
+          year: appState.currentYear,
+          month: appState.currentMonth,
+          stats: currentStats
+        });
+        UI.showToast('Đã xuất CSV Ma trận lịch gác.', 'success');
       });
-      UI.showToast('Đã xuất CSV Ma trận lịch gác.', 'success');
-    });
+    }
 
     function getSummaryStatsForExport() {
       if (appState.settings && appState.settings.summaryUntilToday) {
@@ -470,6 +497,7 @@
     document.getElementById('btn-swap-mode').addEventListener('click', function () {
       uiState.swapMode = !uiState.swapMode;
       uiState.swapSourceCell = null;
+      if (uiState.swapMode) uiState.unlockMode = false;
       refreshUI();
     });
     document.getElementById('btn-cancel-swap').addEventListener('click', function () {
@@ -477,6 +505,24 @@
       uiState.swapSourceCell = null;
       refreshUI();
     });
+    var unlockModeBtn = document.getElementById('btn-unlock-mode');
+    if (unlockModeBtn) {
+      unlockModeBtn.addEventListener('click', function () {
+        uiState.unlockMode = !uiState.unlockMode;
+        if (uiState.unlockMode) {
+          uiState.swapMode = false;
+          uiState.swapSourceCell = null;
+        }
+        refreshUI();
+      });
+    }
+    var cancelUnlockBtn = document.getElementById('btn-cancel-unlock');
+    if (cancelUnlockBtn) {
+      cancelUnlockBtn.addEventListener('click', function () {
+        uiState.unlockMode = false;
+        refreshUI();
+      });
+    }
     document.getElementById('btn-clear-schedule').addEventListener('click', function () {
       var year = appState.currentYear;
       var month = appState.currentMonth;
@@ -501,6 +547,51 @@
     // Schedule cell click & keyboard activation
     var scheduleMatrixEl = document.getElementById('schedule-matrix-container');
     scheduleMatrixEl.addEventListener('click', function (e) {
+      var approveBtn = e.target.closest('[data-action="draft-approve"]');
+      if (approveBtn) {
+        e.stopPropagation();
+        var aDay = parseInt(approveBtn.getAttribute('data-day'), 10);
+        var aSlotId = parseInt(approveBtn.getAttribute('data-slot-id'), 10);
+        if (aDay && aSlotId) {
+          var aYear = appState.currentYear;
+          var aMonth = appState.currentMonth;
+          commitMutation(function (st) {
+            var sch = State.getMonthSchedule(st, aYear, aMonth);
+            var key = State.entryKey(aDay, aSlotId);
+            if (sch.entries[key] && sch.entries[key].memberId) {
+              sch.entries[key].locked = true;
+              sch.entries[key].draft = false;
+              State.setMonthSchedule(st, aYear, aMonth, sch);
+            }
+          }, 'Đã duyệt và khóa ca trực.', 'success');
+        }
+        return;
+      }
+
+      var rejectBtn = e.target.closest('[data-action="draft-reject"]');
+      if (rejectBtn) {
+        e.stopPropagation();
+        var rDay = parseInt(rejectBtn.getAttribute('data-day'), 10);
+        var rSlotId = parseInt(rejectBtn.getAttribute('data-slot-id'), 10);
+        if (rDay && rSlotId) {
+          var rYear = appState.currentYear;
+          var rMonth = appState.currentMonth;
+          commitMutation(function (st) {
+            var sch = State.getMonthSchedule(st, rYear, rMonth);
+            var key = State.entryKey(rDay, rSlotId);
+            if (sch.entries[key]) {
+              sch.entries[key].memberId = null;
+              sch.entries[key].locked = false;
+              sch.entries[key].draft = false;
+              sch.entries[key].forced = false;
+              sch.entries[key].relaxedRest = false;
+              State.setMonthSchedule(st, rYear, rMonth, sch);
+            }
+          }, 'Đã từ chối bản nháp và để trống ca.', 'info');
+        }
+        return;
+      }
+
       var cell = e.target.closest('[data-action="cell-click"]');
       if (!cell) return;
       var day = parseInt(cell.getAttribute('data-day'), 10);
@@ -1540,7 +1631,153 @@
       if (e.target.id === 'modal-backdrop') UI.closeModal();
     });
 
-    document.getElementById('modal-body').addEventListener('click', function (e) {
+    var modalBodyEl = document.getElementById('modal-body');
+    var suppressNextDailyClick = false;
+
+    function shiftDailyModalDate(baseIso, deltaDays) {
+      var pDate = State.parseDateISO(baseIso);
+      if (!pDate || !deltaDays) return;
+      var shifted = new Date(pDate.year, pDate.month - 1, pDate.day + deltaDays);
+      var nextIso = State.formatDateISO(shifted.getFullYear(), shifted.getMonth() + 1, shifted.getDate());
+      UI.openDailyScheduleModal(getCtx(), nextIso, deltaDays > 0 ? 'right' : 'left');
+    }
+
+    var swipeState = {
+      active: false,
+      lockedHorizontal: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      pointerId: null
+    };
+
+    function resetSwipeStageVisual(stageEl, animate) {
+      if (!stageEl) return;
+      stageEl.style.transition = animate ? 'transform 180ms ease, opacity 180ms ease' : '';
+      stageEl.style.transform = '';
+      stageEl.style.opacity = '';
+    }
+
+    function beginDailySwipe(clientX, clientY, pointerId) {
+      var stage = modalBodyEl.querySelector('.daily-swipe-stage');
+      if (!stage) return;
+      swipeState.active = true;
+      swipeState.lockedHorizontal = false;
+      swipeState.startX = clientX;
+      swipeState.startY = clientY;
+      swipeState.lastX = clientX;
+      swipeState.pointerId = pointerId;
+    }
+
+    function moveDailySwipe(clientX, clientY, eventObj) {
+      if (!swipeState.active) return;
+      var stage = modalBodyEl.querySelector('.daily-swipe-stage');
+      if (!stage) {
+        swipeState.active = false;
+        return;
+      }
+      var dx = clientX - swipeState.startX;
+      var dy = clientY - swipeState.startY;
+      swipeState.lastX = clientX;
+
+      if (!swipeState.lockedHorizontal) {
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          swipeState.lockedHorizontal = true;
+        } else if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+          swipeState.active = false;
+          resetSwipeStageVisual(stage, false);
+          return;
+        }
+      }
+
+      if (swipeState.lockedHorizontal) {
+        if (eventObj && eventObj.cancelable) eventObj.preventDefault();
+        stage.style.transition = 'none';
+        stage.style.transform = 'translateX(' + (dx * 0.35) + 'px)';
+        stage.style.opacity = String(Math.max(0.55, 1 - Math.abs(dx) / 260));
+      }
+    }
+
+    function endDailySwipe() {
+      if (!swipeState.active) return;
+      var stage = modalBodyEl.querySelector('.daily-swipe-stage');
+      var dx = swipeState.lastX - swipeState.startX;
+      var wasLocked = swipeState.lockedHorizontal;
+      swipeState.active = false;
+      swipeState.lockedHorizontal = false;
+      swipeState.pointerId = null;
+
+      if (wasLocked && stage && Math.abs(dx) >= 48) {
+        suppressNextDailyClick = true;
+        setTimeout(function () { suppressNextDailyClick = false; }, 120);
+        var curDateIso = stage.getAttribute('data-daily-date');
+        shiftDailyModalDate(curDateIso, dx < 0 ? 1 : -1);
+        return;
+      }
+      if (wasLocked) {
+        suppressNextDailyClick = true;
+        setTimeout(function () { suppressNextDailyClick = false; }, 60);
+      }
+      resetSwipeStageVisual(stage, true);
+    }
+
+    modalBodyEl.addEventListener('touchstart', function (e) {
+      if (!e.touches || e.touches.length !== 1) return;
+      if (e.target && e.target.closest('.daily-nav-bar')) return;
+      var t = e.touches[0];
+      beginDailySwipe(t.clientX, t.clientY, null);
+    }, { passive: true });
+
+    modalBodyEl.addEventListener('touchmove', function (e) {
+      if (!swipeState.active || !e.touches || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      moveDailySwipe(t.clientX, t.clientY, e);
+    }, { passive: false });
+
+    modalBodyEl.addEventListener('touchend', function () {
+      endDailySwipe();
+    }, { passive: true });
+
+    modalBodyEl.addEventListener('touchcancel', function () {
+      if (!swipeState.active) return;
+      swipeState.active = false;
+      swipeState.lockedHorizontal = false;
+      resetSwipeStageVisual(modalBodyEl.querySelector('.daily-swipe-stage'), true);
+    }, { passive: true });
+
+    if (typeof window !== 'undefined' && 'PointerEvent' in window) {
+      modalBodyEl.addEventListener('pointerdown', function (e) {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (e.target && e.target.closest('.daily-nav-bar')) return;
+        beginDailySwipe(e.clientX, e.clientY, e.pointerId);
+      });
+      modalBodyEl.addEventListener('pointermove', function (e) {
+        if (e.pointerType !== 'mouse' || !swipeState.active || swipeState.pointerId !== e.pointerId) return;
+        moveDailySwipe(e.clientX, e.clientY, e);
+      });
+      modalBodyEl.addEventListener('pointerup', function (e) {
+        if (e.pointerType !== 'mouse' || !swipeState.active || swipeState.pointerId !== e.pointerId) return;
+        endDailySwipe();
+      });
+      modalBodyEl.addEventListener('pointercancel', function (e) {
+        if (e.pointerType !== 'mouse' || !swipeState.active || swipeState.pointerId !== e.pointerId) return;
+        swipeState.active = false;
+        swipeState.lockedHorizontal = false;
+        swipeState.pointerId = null;
+        resetSwipeStageVisual(modalBodyEl.querySelector('.daily-swipe-stage'), true);
+      });
+    }
+
+    modalBodyEl.addEventListener('click', function (e) {
+      var dateTrigger = e.target.closest('.daily-date-trigger');
+      if (dateTrigger) {
+        var nativeDate = document.getElementById('daily-view-date-input');
+        if (nativeDate && typeof nativeDate.showPicker === 'function') {
+          try { nativeDate.showPicker(); } catch (err) { /* ignore if browser blocks programmatic picker */ }
+        }
+        return;
+      }
+
       var btn = e.target.closest('[data-action]');
       if (!btn) return;
       var action = btn.getAttribute('data-action');
@@ -1562,21 +1799,27 @@
       if (action === 'daily-shift-day') {
         var baseIso = btn.getAttribute('data-date');
         var deltaDays = parseInt(btn.getAttribute('data-delta'), 10) || 0;
-        var pDate = State.parseDateISO(baseIso);
-        if (pDate) {
-          var shifted = new Date(pDate.year, pDate.month - 1, pDate.day + deltaDays);
-          var nextIso = State.formatDateISO(shifted.getFullYear(), shifted.getMonth() + 1, shifted.getDate());
-          UI.openDailyScheduleModal(getCtx(), nextIso);
-        }
+        shiftDailyModalDate(baseIso, deltaDays);
         return;
       }
 
       if (action === 'daily-jump-today') {
-        UI.openDailyScheduleModal(getCtx());
+        var stageNow = document.querySelector('#modal-body .daily-swipe-stage');
+        var curDailyIso = stageNow ? stageNow.getAttribute('data-daily-date') : '';
+        var nowJ = new Date();
+        var todayIsoJ = State.formatDateISO(nowJ.getFullYear(), nowJ.getMonth() + 1, nowJ.getDate());
+        var jumpDir = curDailyIso && curDailyIso !== todayIsoJ
+          ? (curDailyIso > todayIsoJ ? 'left' : 'right')
+          : null;
+        UI.openDailyScheduleModal(getCtx(), undefined, jumpDir);
         return;
       }
 
       if (action === 'daily-open-cell') {
+        if (suppressNextDailyClick) {
+          suppressNextDailyClick = false;
+          return;
+        }
         var dYear = parseInt(btn.getAttribute('data-year'), 10);
         var dMonth = parseInt(btn.getAttribute('data-month'), 10);
         var dDay = parseInt(btn.getAttribute('data-day'), 10);
@@ -1651,6 +1894,7 @@
           var key = State.entryKey(d1, s1);
           if (sch.entries[key]) {
             sch.entries[key].locked = !sch.entries[key].locked;
+            if (sch.entries[key].locked) sch.entries[key].draft = false;
             State.setMonthSchedule(st, st.currentYear, st.currentMonth, sch);
           }
         });
@@ -1669,6 +1913,7 @@
             slotId: s2,
             memberId: null,
             locked: false,
+            draft: false,
             forced: false,
             relaxedRest: false,
             note: 'Rút ca đột xuất'
@@ -1709,6 +1954,7 @@
             slotId: s3,
             memberId: mId,
             locked: true,
+            draft: false,
             forced: forced,
             relaxedRest: false,
             note: forced ? 'Ghi đè quản trị' : ''
@@ -1726,6 +1972,7 @@
         var d4 = parseInt(btn.getAttribute('data-day'), 10);
         var s4 = parseInt(btn.getAttribute('data-slot-id'), 10);
         uiState.swapMode = true;
+        uiState.unlockMode = false;
         uiState.swapSourceCell = { day: d4, slotId: s4 };
         UI.closeModal();
         refreshUI();
@@ -1752,6 +1999,8 @@
             eB.memberId = tmpId;
             eA.locked = true;
             eB.locked = true;
+            eA.draft = false;
+            eB.draft = false;
             eA.forced = isForcedSwap || eA.forced;
             eB.forced = isForcedSwap || eB.forced;
             State.setMonthSchedule(st, st.currentYear, st.currentMonth, sch);
@@ -1877,10 +2126,13 @@
       }
     });
 
-    document.getElementById('modal-body').addEventListener('change', function (e) {
+    modalBodyEl.addEventListener('change', function (e) {
       if (e.target && e.target.id === 'daily-view-date-input') {
         if (e.target.value && State.parseDateISO(e.target.value)) {
-          UI.openDailyScheduleModal(getCtx(), e.target.value);
+          var prevStage = modalBodyEl.querySelector('.daily-swipe-stage');
+          var prevIso = prevStage ? prevStage.getAttribute('data-daily-date') : '';
+          var dir = prevIso && prevIso !== e.target.value ? (e.target.value > prevIso ? 'right' : 'left') : null;
+          UI.openDailyScheduleModal(getCtx(), e.target.value, dir);
         }
         return;
       }
@@ -2041,9 +2293,10 @@
         var backdrop = document.getElementById('modal-backdrop');
         if (backdrop && !backdrop.classList.contains('hidden')) {
           UI.closeModal();
-        } else if (uiState.swapMode) {
+        } else if (uiState.swapMode || uiState.unlockMode) {
           uiState.swapMode = false;
           uiState.swapSourceCell = null;
+          uiState.unlockMode = false;
           refreshUI();
         }
         return;
