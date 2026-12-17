@@ -2892,11 +2892,11 @@
     var html = '';
     html += '<div class="panel-toolbar tasks-toolbar">'
       + '  <div class="toolbar-left">'
-      + '    <button type="button" class="btn btn-primary btn-sm" data-action="tasks-open-assign">' + iconHtml('plus', { size: 15 }) + ' <span>Giao việc</span></button>'
-      + '    <button type="button" class="btn btn-secondary btn-sm" data-action="tasks-open-catalog">' + iconHtml('list', { size: 15 }) + ' <span>Đầu mục (' + activeCatalogCount + ')</span></button>'
+      + '    <button type="button" class="btn btn-primary btn-xs" data-action="tasks-open-assign">' + iconHtml('plus', { size: 14 }) + ' <span>Giao việc</span></button>'
+      + '    <button type="button" class="btn btn-secondary btn-xs" data-action="tasks-open-catalog">' + iconHtml('list', { size: 14 }) + ' <span>Đầu mục (' + activeCatalogCount + ')</span></button>'
       + '  </div>'
       + '  <div class="toolbar-right">'
-      + '    <button type="button" class="btn btn-sm btn-secondary" data-action="tasks-export-csv">' + iconHtml('download', { size: 15 }) + ' <span>Xuất CSV công việc</span></button>'
+      + '    <button type="button" class="btn btn-xs btn-secondary" data-action="tasks-export-csv">' + iconHtml('download', { size: 14 }) + ' <span>Xuất CSV<span class="btn-text-desktop"> công việc</span></span></button>'
       + '  </div>'
       + '</div>';
 
@@ -2908,13 +2908,13 @@
       + '      <p class="card-desc">Lưu vết phân công từng ngày để đối chiếu và cắt việc công bằng.</p>'
       + '    </div>'
       + '    <div class="tasks-date-nav">'
-      + '      <button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="-1" aria-label="Ngày trước" title="Ngày trước">' + iconHtml('chevronLeft', { size: 16 }) + '</button>'
+      + '      <button type="button" class="btn btn-icon btn-xs" data-action="tasks-shift-day" data-delta="-1" aria-label="Ngày trước" title="Ngày trước">' + iconHtml('chevronLeft', { size: 15 }) + '</button>'
       + '      <div class="tasks-date-trigger" title="Bấm để chọn ngày khác">'
       + '        <span>' + escapeHtml(wLabel + ', ' + State.formatDateVN(targetDate)) + '</span>'
       + '        ' + iconHtml('calendar', { size: 14 })
       + '        <input type="date" id="tasks-date-picker" class="tasks-date-native" value="' + escapeHtml(targetDate) + '" aria-label="Chọn ngày xem công việc">'
       + '      </div>'
-      + '      <button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="1" aria-label="Ngày sau" title="Ngày sau">' + iconHtml('chevronRight', { size: 16 }) + '</button>'
+      + '      <button type="button" class="btn btn-icon btn-xs" data-action="tasks-shift-day" data-delta="1" aria-label="Ngày sau" title="Ngày sau">' + iconHtml('chevronRight', { size: 15 }) + '</button>'
       + (!isToday
         ? '<button type="button" class="btn btn-xs btn-outline" data-action="tasks-jump-today">Hôm nay</button>'
         : '<span class="badge badge-today">Hôm nay</span>')
@@ -2924,7 +2924,7 @@
     if (dailyItems.length === 0) {
       html += '<div class="task-empty-box">'
         + '  <div>Chưa có công việc nào được giao trong ngày <strong>' + escapeHtml(State.formatDateVN(targetDate)) + '</strong>.</div>'
-        + '  <div style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-action="tasks-open-assign">+ Giao việc ngày này</button></div>'
+        + '  <div style="margin-top:8px"><button type="button" class="btn btn-xs btn-primary" data-action="tasks-open-assign">+ Giao việc ngày này</button></div>'
         + '</div>';
     } else {
       html += '<div class="task-log-list">';
@@ -2969,8 +2969,8 @@
       + '      </div>'
       + (scope === 'week'
         ? ('<div class="task-period-nav">'
-          + '<button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="-7" title="Tuần trước" aria-label="Tuần trước">' + iconHtml('chevronLeft', { size: 15 }) + '</button>'
-          + '<button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="7" title="Tuần sau" aria-label="Tuần sau">' + iconHtml('chevronRight', { size: 15 }) + '</button>'
+          + '<button type="button" class="btn btn-icon btn-xs" data-action="tasks-shift-day" data-delta="-7" title="Tuần trước" aria-label="Tuần trước">' + iconHtml('chevronLeft', { size: 15 }) + '</button>'
+          + '<button type="button" class="btn btn-icon btn-xs" data-action="tasks-shift-day" data-delta="7" title="Tuần sau" aria-label="Tuần sau">' + iconHtml('chevronRight', { size: 15 }) + '</button>'
           + '</div>')
         : '')
       + '      <select id="tasks-filter-task" class="control-select" aria-label="Lọc theo đầu mục công việc">'
@@ -3137,8 +3137,8 @@
     // 1. Recommended (Soldiers -> NCOs)
     html += '<div class="task-tier-box tier-recommended">'
       + '  <div class="task-tier-header">'
-      + '    <span style="color:var(--success)">1. Đề xuất ưu tiên (Chiến sĩ &rarr; QNCN, chưa cắt lên đầu)</span>'
-      + '    <span class="day-meta">' + rec.recommended.length + ' người sẵn sàng</span>'
+      + '    <span style="color:var(--success)">1. Đề xuất ưu tiên (CS &rarr; QNCN)</span>'
+      + '    <span class="badge badge-ok">' + rec.recommended.length + ' sẵn sàng</span>'
       + '  </div>';
     if (rec.recommended.length === 0) {
       html += '<div class="day-meta">Hiện không có Chiến sĩ / QNCN nào rảnh hoàn toàn trong khung giờ này.</div>';
@@ -3158,8 +3158,8 @@
     var busyHasSelected = rec.busy.some(function (c) { return selectedMap[c.id]; });
     html += '<details class="task-tier-box"' + (busyHasSelected ? ' open' : '') + '>'
       + '  <summary class="task-tier-summary">'
-      + '    <span style="color:var(--danger)">2. Đang bận — Đang gác / Nghỉ phép / Công tác (' + rec.busy.length + ' người)</span>'
-      + '    <span class="day-meta">Mở rộng nếu cần</span>'
+      + '    <span class="task-tier-title-wrap"><span class="task-tier-title" style="color:var(--danger)">2. Đang bận — Gác / Phép / Công tác (' + rec.busy.length + ')</span></span>'
+      + '    <span class="task-tier-chevron" aria-hidden="true">' + iconHtml('chevronDown', { size: 15 }) + '</span>'
       + '  </summary>';
     if (rec.busy.length === 0) {
       html += '<div class="day-meta" style="margin-top:6px">Không có Chiến sĩ / QNCN nào đang bận.</div>';
@@ -3178,8 +3178,8 @@
     var officerHasSelected = rec.officers.some(function (c) { return selectedMap[c.id]; });
     html += '<details class="task-tier-box tier-officers"' + (officerHasSelected ? ' open' : '') + '>'
       + '  <summary class="task-tier-summary">'
-      + '    <span>3. Sĩ quan — Danh mục riêng (' + rec.officers.length + ' người · Không gợi ý tự động)</span>'
-      + '    <span class="day-meta">Vẫn cho phép giao việc</span>'
+      + '    <span class="task-tier-title-wrap"><span class="task-tier-title">3. Sĩ quan — Danh mục riêng (' + rec.officers.length + ')</span><span class="task-tier-sub">Không gợi ý tự động · vẫn cho phép giao việc</span></span>'
+      + '    <span class="task-tier-chevron" aria-hidden="true">' + iconHtml('chevronDown', { size: 15 }) + '</span>'
       + '  </summary>';
     if (rec.officers.length === 0) {
       html += '<div class="day-meta" style="margin-top:6px">Không có Sĩ quan trong danh sách.</div>';

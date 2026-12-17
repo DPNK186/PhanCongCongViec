@@ -102,6 +102,14 @@
       panels[j].classList.toggle('active', panels[j].id === 'panel-' + tabId);
     }
 
+    var isScheduleTab = tabId === 'schedule';
+    var genBtn = document.getElementById('btn-generate');
+    var rebBtn = document.getElementById('btn-rebalance');
+    if (genBtn) genBtn.classList.toggle('hidden', !isScheduleTab);
+    if (rebBtn) rebBtn.classList.toggle('hidden', !isScheduleTab);
+    var topControls = document.querySelector('.topbar-controls');
+    if (topControls) topControls.classList.toggle('compact-topbar-controls', !isScheduleTab);
+
     var kpiEl = document.getElementById('kpi-strip');
     if (kpiEl) {
       kpiEl.classList.toggle('hidden', tabId === 'tasks' || tabId === 'personnel' || tabId === 'about');
@@ -2667,6 +2675,7 @@
     }
 
     bindEvents();
+    switchTab(uiState.activeTab);
     refreshUI();
     scheduleScrollToToday(false);
     window.addEventListener('load', function () {

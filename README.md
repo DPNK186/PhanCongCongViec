@@ -1,10 +1,10 @@
-# Lịch Gác (v2.1.0 · ĐPNE03)
+# Lịch Gác (v2.1.1 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v2.1.0)
+## 1. Tính năng nổi bật (v2.1.1)
 
 - **Menu `3. Công việc` — Phân công thông minh & Theo dõi công bằng Tuần/Tháng (v2.1.0):**
   - **Đầu mục công việc linh hoạt:** Người dùng tự thêm đầu mục (*Tưới cây*, *Quét dọn*...) ngay khi giao việc hoặc trong trình quản lý đầu mục; tự động gợi ý khi tên nhập bị **trùng hoặc gần giống** tiếng Việt (có/không dấu).

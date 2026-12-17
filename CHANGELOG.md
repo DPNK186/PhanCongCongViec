@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1] - 2026-12-17
+
+### Tối ưu giao diện Mobile Menu 3 "Công việc", sửa lỗi checkbox Modal & ẩn Tạo lịch/Cân đối ngoài Menu 1
+- **Chỉ hiện `Tạo lịch` và `Cân đối` ở Menu `1. Lịch gác` (`js/app.js`, `css/styles.css`):** Tự động ẩn `#btn-generate` và `#btn-rebalance` khi chuyển sang các Menu 2–5, đồng thời thu gọn thanh điều khiển tháng/năm và Hoàn tác/Làm lại về **1 dòng** trên Mobile (`.compact-topbar-controls`).
+- **Sửa lỗi checkbox đẩy bẹp tên quân nhân trong Modal *Giao công việc mới* (`css/styles.css`):** Giới hạn `.form-field input:not([type="checkbox"]):not([type="radio"])`, cố định kích thước checkbox `18×18px` (`flex: 0 0 18px`) và giữ màu chữ `--text` để hiển thị đầy đủ tên quân nhân cạnh badge đối tượng.
+- **Thu gọn nút & tối ưu Modal trên Mobile (`js/ui.js`, `css/styles.css`):** Gom 3 nút `+ Giao việc`, `Đầu mục (N)` và `Xuất CSV` lên 1 hàng gọn (`btn-xs`, `min-height: 32px` ghi đè `@media (pointer: coarse)` trong `#panel-tasks`); tối ưu tiêu đề đóng/mở mục *Đang bận* & *Sĩ quan* kèm mũi tên `chevronDown` xoay mượt và bỏ cuộn lồng nhau trong Modal trên màn hình nhỏ.
+- **PWA (`sw.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v2.1.1`.
+
 ## [2.1.0] - 2026-12-17
 
 ### Bổ sung Menu 3 "Công việc" (Phân công, Gợi ý thông minh, Tổng hợp Tuần/Tháng) & Thanh điều hướng Mobile 5 tab gọn
