@@ -4,8 +4,8 @@
 
 Ứng dụng chạy hoàn toàn trên trình duyệt của người dùng và không dùng máy chủ API:
 - **Tầng dữ liệu (`js/constants.js`, `js/state.js`):** Quản lý trạng thái qua `HistoryManager` (Undo/Redo 50 bước), lưu vào `LocalStorage` và sao lưu vào `IndexedDB`.
-- **Tầng thuật toán (`js/scheduler.js`, `js/advisory.js`):** Kiểm tra ràng buộc cứng/mềm, tính định mức quy đổi, tối ưu lịch 2 giai đoạn và chấm điểm ứng viên thay ca.
-- **Tầng trao đổi dữ liệu (`js/export.js`):** Đọc/ghi JSON sao lưu và xuất/nhập CSV chuẩn RFC-4180 có UTF-8 BOM (`\uFEFF`) cho Microsoft Excel.
+- **Tầng thuật toán & nghiệp vụ (`js/scheduler.js`, `js/advisory.js`, `js/tasks.js`):** Kiểm tra ràng buộc cứng/mềm, tính định mức quy đổi, tối ưu lịch 2 giai đoạn, chấm điểm ứng viên thay ca và gợi ý/tổng hợp phân công công việc hàng ngày.
+- **Tầng trao đổi dữ liệu (`js/export.js`):** Đọc/ghi JSON sao lưu và xuất/nhập CSV chuẩn RFC-4180 có UTF-8 BOM (`\uFEFF`) cho Microsoft Excel (bao gồm báo cáo tổng hợp & nhật ký công việc).
 - **Tầng giao diện và PWA (`index.html`, `css/styles.css`, `js/icons.js`, `js/ui.js`, `js/pwa.js`, `js/app.js`):** Dùng bộ icon SVG nội tuyến `js/icons.js` (100% offline), thanh điều hướng ghim trên cùng ở Desktop/Landscape và cố định dưới đáy ở Mobile/Portrait, kèm Service Worker tự động cập nhật.
 
 ---
@@ -53,7 +53,13 @@
       "generatedAt": "...",
       "warnings": []
     }
-  }
+  },
+  "taskCatalog": [
+    { "id": "tk_...", "name": "Tưới cây", "note": "", "archived": false, "createdAt": "2026-12-17" }
+  ],
+  "taskAssignments": [
+    { "id": "ta_...", "date": "2026-12-17", "taskId": "tk_...", "taskName": "Tưới cây", "memberIds": ["p09"], "timeSlotScope": "morning", "note": "", "createdAt": "..." }
+  ]
 }
 ```
 
@@ -80,6 +86,15 @@ Mỗi ca lưu `startTime` (`HH:MM`), `endTime` (`HH:MM`), `category` (`day` | `e
 ### 3.2. Bộ tối ưu 2 giai đoạn (`generateSchedule`)
 1. **Khởi tạo Greedy theo chi phí:** Xếp các ca có ràng buộc chặt trước (`evening`, rồi `night`, rồi `day`), chọn ứng viên không vi phạm ràng buộc cứng có mức tăng chi phí mục tiêu nhỏ nhất. Khi thiếu quân số nghiêm trọng, thuật toán chỉ nới lỏng ngưỡng `min_rest_gap` (vẫn giữ cứng phép, công tác, ngoài thời gian gác, Khu GĐ và trùng giờ) rồi gắn cờ cảnh báo.
 2. **Tinh chỉnh Local Search (800 đến 2.200 bước với PRNG cố định):** Đổi người 1 ca hoặc hoán đổi 2 ca trên các ô chưa khóa để giảm phương sai số ca, độ lệch tối đa, phương sai giờ trực, ca đêm, ca từng khung giờ và phạt mệt mỏi.
+
+### 3.3. Nghiệp vụ phân công công việc & gợi ý (`js/tasks.js`)
+1. **Chuẩn hóa & phát hiện trùng đầu mục tiếng Việt (`findSimilarTasks`):** Chuẩn hóa chữ thường không dấu (`NFD`, `đ -> d`), phát hiện trùng tuyệt đối (`exact`) và tương tự (`similar`) bằng khớp chuỗi con, độ trùng từ khóa Jaccard (`>= 0.5`) và khoảng cách Levenshtein (`>= 0.72`).
+2. **Đối chiếu trạng thái bận (`getMemberAvailabilityForTask`):** Loại trừ người nghỉ phép/công tác (`State.getMemberAbsenceOnDate`), người ngừng gác/ngoài biên chế (`State.getMemberDutyStatusOnDate`) và người đang gác trùng khung giờ (`all_day`, `morning`, `noon`, `afternoon`, `evening`, hoặc `now` có xét ca đêm nối sang rạng sáng từ ngày D-1).
+3. **Xếp hạng ứng viên 3 tầng (`suggestTaskAssignees`):**
+   - `recommended`: Chiến sĩ (`soldier`) trước QNCN (`nco`), xếp theo `todayCount` → `weekCount` → `sameTaskMonthCount` → `monthCount` → ngày làm gần nhất → không vướng ca gác giờ khác trong ngày.
+   - `busy`: Chiến sĩ/QNCN đang bận (hiển thị lý do rõ ràng, vẫn cho tích chọn khi bất khả kháng).
+   - `officers`: Tách riêng toàn bộ Sĩ quan (`officer`) ở danh mục dưới cùng — không gợi ý tự động nhưng vẫn cho phép giao việc và thống kê.
+4. **Tổng hợp tuần & tháng (`computeTaskSummary`):** Tính tổng hợp theo tuần lịch `Thứ 2 – Chủ Nhật` (`getWeekRange`) hoặc theo tháng (`getMonthRange`), đánh giá độ lệch công bằng riêng theo nhóm đối tượng.
 
 ---
 

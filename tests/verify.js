@@ -12,6 +12,7 @@ var State = require('../js/state.js');
 var Personnel = require('../js/personnel.js');
 var Scheduler = require('../js/scheduler.js');
 var Advisory = require('../js/advisory.js');
+var Tasks = require('../js/tasks.js');
 var Export = require('../js/export.js');
 var Crypto = require('../js/crypto.js');
 var TokenStore = require('../js/tokenStore.js');
@@ -1563,6 +1564,193 @@ test('52. Draft flag lifecycle for generated/rebalanced shifts, approve/reject, 
   assert.strictEqual(cleanEntries[keyEdge1].draft, false, 'Locked entry cannot remain draft after sanitize');
   assert.strictEqual(cleanEntries[keyEdge2].draft, false, 'Empty entry cannot remain draft after sanitize');
   assert.strictEqual(cleanEntries[State.entryKey(4, 1)].draft, true, 'Unlocked assigned draft survives sanitizeState');
+});
+
+// 53. Tương thích ngược sanitizeState với taskCatalog và taskAssignments
+test('53. Task data backward compatibility & sanitization in State.sanitizeState', function () {
+  var legacy = State.createDefaultState(2026, 12);
+  delete legacy.taskCatalog;
+  delete legacy.taskAssignments;
+  var cleanLegacy = State.sanitizeState(legacy);
+  assert(Array.isArray(cleanLegacy.taskCatalog) && cleanLegacy.taskCatalog.length === 0);
+  assert(Array.isArray(cleanLegacy.taskAssignments) && cleanLegacy.taskAssignments.length === 0);
+
+  var dirty = State.createDefaultState(2026, 12);
+  dirty.taskCatalog = [
+    { id: 'tk1', name: '  Tưới   cây  ', note: 'Sáng' },
+    { id: 'tk1', name: '   ' },
+    { id: 'tk2', name: 'Quét dọn', archived: true }
+  ];
+  dirty.taskAssignments = [
+    { id: 'ta1', date: '2026-12-17', taskId: 'tk1', taskName: '', memberIds: ['p09', 'p09', 'unknown_id'], timeSlotScope: 'morning' },
+    { id: 'ta_bad_date', date: '2026-02-30', taskId: 'tk1', taskName: 'Tưới cây', memberIds: ['p09'] },
+    { id: 'ta_bad_scope', date: '2026-12-18', taskId: 'tk2', taskName: 'Quét dọn', memberIds: ['p10'], timeSlotScope: 'invalid_scope' }
+  ];
+  var clean = State.sanitizeState(dirty);
+  assert.strictEqual(clean.taskCatalog.length, 2);
+  assert.strictEqual(clean.taskCatalog[0].name, 'Tưới cây');
+  assert.strictEqual(clean.taskAssignments.length, 2);
+  assert.strictEqual(clean.taskAssignments[0].taskName, 'Tưới cây');
+  assert.deepStrictEqual(clean.taskAssignments[0].memberIds, ['p09']);
+  assert.strictEqual(clean.taskAssignments[1].timeSlotScope, 'all_day');
+});
+
+// 54. Phát hiện đầu mục công việc trùng hoặc tương tự (tiếng Việt có/không dấu)
+test('54. Vietnamese fuzzy duplicate and similarity detection for task catalog', function () {
+  var st = State.createDefaultState(2026, 12);
+  Tasks.ensureOrCreateTask(st, 'Tưới cây');
+  Tasks.ensureOrCreateTask(st, 'Quét dọn sân đơn vị');
+  Tasks.ensureOrCreateTask(st, 'Vệ sinh nhà ăn');
+
+  var exactLower = Tasks.findSimilarTasks(st.taskCatalog, 'tưới cây');
+  assert(exactLower.exact && exactLower.exact.name === 'Tưới cây');
+
+  var exactNoDiacritic = Tasks.findSimilarTasks(st.taskCatalog, 'tuoi cay');
+  assert(exactNoDiacritic.exact && exactNoDiacritic.exact.name === 'Tưới cây');
+
+  var simSub = Tasks.findSimilarTasks(st.taskCatalog, 'Quét sân');
+  assert.strictEqual(simSub.exact, null);
+  assert(simSub.similar.some(function (s) { return s.task.name === 'Quét dọn sân đơn vị'; }), 'Should match Quét dọn sân đơn vị');
+
+  var simTypo = Tasks.findSimilarTasks(st.taskCatalog, 'Tưới cây vườn rau');
+  assert(simTypo.similar.some(function (s) { return s.task.name === 'Tưới cây'; }), 'Should suggest Tưới cây');
+
+  var unrelated = Tasks.findSimilarTasks(st.taskCatalog, 'Kiểm tra kho đạn');
+  assert.strictEqual(unrelated.exact, null);
+  assert.strictEqual(unrelated.similar.length, 0);
+});
+
+// 55. Loại trừ người đang gác (kể cả ca đêm qua ngày), nghỉ phép, công tác và ngừng gác
+test('55. Task availability excludes guard conflicts (window/all_day/overnight), leave, duty, and inactive', function () {
+  var st = State.createDefaultState(2026, 12);
+  // p09 gác Ca 2 (09:00-11:30) ngày 17/12; p10 gác Ca 11 (04:00-06:00) của ngày gác 16/12 (tức rạng sáng 17/12)
+  // p11 nghỉ phép 17/12; p12 công tác 17/12; p08 (QNCN) ngừng gác
+  var e16 = {};
+  e16[State.entryKey(16, 11)] = { day: 16, slotId: 11, memberId: 'p10', locked: true };
+  var e17 = {};
+  e17[State.entryKey(17, 2)] = { day: 17, slotId: 2, memberId: 'p09', locked: true };
+  State.setMonthSchedule(st, 2026, 12, { entries: Object.assign({}, e16, e17), generatedAt: null, warnings: [] });
+
+  st.absences = [
+    { id: 'ab1', memberId: 'p11', type: 'leave', startDate: '2026-12-17', endDate: '2026-12-17', note: '' },
+    { id: 'ab2', memberId: 'p12', type: 'duty', startDate: '2026-12-17', endDate: '2026-12-17', note: '' }
+  ];
+  Personnel.setMemberStatus(st.personnel, 'p08', 'inactive');
+
+  var p09 = st.personnel.find(function (m) { return m.id === 'p09'; });
+  var p10 = st.personnel.find(function (m) { return m.id === 'p10'; });
+  var p11 = st.personnel.find(function (m) { return m.id === 'p11'; });
+  var p12 = st.personnel.find(function (m) { return m.id === 'p12'; });
+  var p08 = st.personnel.find(function (m) { return m.id === 'p08'; });
+
+  var av09Morning = Tasks.getMemberAvailabilityForTask({ state: st, member: p09, dateStr: '2026-12-17', timeSlotScope: 'morning' });
+  assert.strictEqual(av09Morning.available, false);
+  assert.strictEqual(av09Morning.reasonCode, 'guard_conflict');
+
+  var av09Afternoon = Tasks.getMemberAvailabilityForTask({ state: st, member: p09, dateStr: '2026-12-17', timeSlotScope: 'afternoon' });
+  assert.strictEqual(av09Afternoon.available, true);
+  assert.strictEqual(av09Afternoon.otherDayGuardSlots.length, 1);
+
+  var av09AllDay = Tasks.getMemberAvailabilityForTask({ state: st, member: p09, dateStr: '2026-12-17', timeSlotScope: 'all_day' });
+  assert.strictEqual(av09AllDay.available, false);
+
+  // Rạng sáng 04:30 ngày 17/12 trùng Ca 11 ngày gác 16/12 của p10
+  var av10Now = Tasks.getMemberAvailabilityForTask({
+    state: st,
+    member: p10,
+    dateStr: '2026-12-17',
+    timeSlotScope: 'now',
+    nowDate: new Date(2026, 11, 17, 4, 30, 0)
+  });
+  assert.strictEqual(av10Now.available, false);
+  assert.strictEqual(av10Now.reasonCode, 'guard_conflict');
+
+  assert.strictEqual(Tasks.getMemberAvailabilityForTask({ state: st, member: p11, dateStr: '2026-12-17', timeSlotScope: 'morning' }).reasonCode, 'leave');
+  assert.strictEqual(Tasks.getMemberAvailabilityForTask({ state: st, member: p12, dateStr: '2026-12-17', timeSlotScope: 'morning' }).reasonCode, 'duty');
+  assert.strictEqual(Tasks.getMemberAvailabilityForTask({ state: st, member: p08, dateStr: '2026-12-17', timeSlotScope: 'morning' }).reasonCode, 'inactive');
+});
+
+// 56. Thứ tự gợi ý: Chiến sĩ > QNCN; chưa cắt lên đầu; tách riêng Sĩ quan
+test('56. Suggestion priority: Soldier > NCO, unassigned first, Officers separated at bottom', function () {
+  var st = State.createDefaultState(2026, 12);
+  var tk = Tasks.ensureOrCreateTask(st, 'Tưới cây').task;
+  // Giao cho p09 (CS) 1 việc hôm 17/12, p10 (CS) 1 việc hôm 15/12 (cùng tuần), p11/p12/p13 (CS) chưa cắt tuần này
+  st.taskAssignments = [
+    { id: 'ta1', date: '2026-12-17', taskId: tk.id, taskName: tk.name, memberIds: ['p09'], timeSlotScope: 'morning', note: '', createdAt: '' },
+    { id: 'ta2', date: '2026-12-15', taskId: tk.id, taskName: tk.name, memberIds: ['p10'], timeSlotScope: 'morning', note: '', createdAt: '' }
+  ];
+
+  var sug = Tasks.suggestTaskAssignees({
+    state: st,
+    dateStr: '2026-12-17',
+    taskId: tk.id,
+    taskName: tk.name,
+    timeSlotScope: 'afternoon'
+  });
+
+  // Sĩ quan (p01, p02, p03) tuyệt đối không nằm trong recommended
+  assert.strictEqual(sug.recommended.some(function (c) { return c.rank === 'officer'; }), false);
+  assert.strictEqual(sug.officers.length, 3);
+
+  // Top recommended phải là các CS chưa cắt tuần này (p11, p12, p13), trước p10 (1 việc/tuần), trước p09 (1 việc hôm nay)
+  var recIds = sug.recommended.map(function (c) { return c.id; });
+  var idx13 = recIds.indexOf('p13');
+  var idx10 = recIds.indexOf('p10');
+  var idx09 = recIds.indexOf('p09');
+  var idxNco = recIds.indexOf('p04');
+  assert(idx13 < idx10, 'Unassigned CS must rank before CS assigned this week');
+  assert(idx10 < idx09, 'CS assigned earlier in week must rank before CS already assigned today');
+  assert(idx09 < idxNco, 'All available Soldiers must rank before NCOs');
+});
+
+// 57. Giao việc cho Sĩ quan vẫn hợp lệ và thống kê đầy đủ theo Tuần (T2-CN) & Tháng
+test('57. Manual Officer assignment and Weekly (Mon-Sun) / Monthly task summary', function () {
+  var st = State.createDefaultState(2026, 12);
+  var tk1 = Tasks.ensureOrCreateTask(st, 'Tưới cây').task;
+  var tk2 = Tasks.ensureOrCreateTask(st, 'Kiểm tra kho').task;
+
+  // Tuần chứa 17/12/2026 (Thứ 5) là 14/12 (T2) -> 20/12 (CN)
+  var wr = Tasks.getWeekRange('2026-12-17');
+  assert.strictEqual(wr.startISO, '2026-12-14');
+  assert.strictEqual(wr.endISO, '2026-12-20');
+
+  st.taskAssignments = [
+    { id: 'a1', date: '2026-12-10', taskId: tk1.id, taskName: tk1.name, memberIds: ['p09'], timeSlotScope: 'morning', note: '', createdAt: '' },
+    { id: 'a2', date: '2026-12-17', taskId: tk1.id, taskName: tk1.name, memberIds: ['p09', 'p10'], timeSlotScope: 'afternoon', note: '', createdAt: '' },
+    { id: 'a3', date: '2026-12-17', taskId: tk2.id, taskName: tk2.name, memberIds: ['p01'], timeSlotScope: 'morning', note: 'Trực chỉ huy', createdAt: '' }
+  ];
+
+  var weekSum = Tasks.computeTaskSummary({ state: st, scope: 'week', anchorDateStr: '2026-12-17' });
+  assert.strictEqual(weekSum.assignments.length, 2);
+  var row09Week = weekSum.rows.find(function (r) { return r.id === 'p09'; });
+  var row01Week = weekSum.rows.find(function (r) { return r.id === 'p01'; });
+  assert.strictEqual(row09Week.totalCount, 1);
+  assert.strictEqual(row01Week.totalCount, 1);
+  assert.strictEqual(row01Week.balanceStatus, 'officer_separate');
+
+  var monthSum = Tasks.computeTaskSummary({ state: st, scope: 'month', year: 2026, month: 12 });
+  assert.strictEqual(monthSum.assignments.length, 3);
+  var row09Month = monthSum.rows.find(function (r) { return r.id === 'p09'; });
+  assert.strictEqual(row09Month.totalCount, 2);
+});
+
+// 58. Hard delete quân nhân đồng thời dọn dẹp taskAssignments & Export CSV công việc
+test('58. Hard delete cleans taskAssignments and Export.buildTasksCSV produces valid UTF-8 BOM CSV', function () {
+  var st = State.createDefaultState(2026, 12);
+  var tk = Tasks.ensureOrCreateTask(st, 'Quét dọn').task;
+  st.taskAssignments = [
+    { id: 'x1', date: '2026-12-17', taskId: tk.id, taskName: tk.name, memberIds: ['p09', 'p10'], timeSlotScope: 'morning', note: '', createdAt: '' },
+    { id: 'x2', date: '2026-12-17', taskId: tk.id, taskName: tk.name, memberIds: ['p09'], timeSlotScope: 'afternoon', note: '', createdAt: '' }
+  ];
+
+  var csv = Export.buildTasksCSV({ state: st, scope: 'week', anchorDateStr: '2026-12-17', year: 2026, month: 12 });
+  assert.strictEqual(csv.charCodeAt(0), 0xFEFF);
+  assert(csv.indexOf('Quét dọn') !== -1);
+  assert(csv.indexOf('Đỗ Quang Huy') !== -1);
+
+  Personnel.hardDeleteMember(st, 'p09');
+  assert.strictEqual(st.taskAssignments.length, 1);
+  assert.deepStrictEqual(st.taskAssignments[0].memberIds, ['p10']);
 });
 
 (function runAsyncTests() {

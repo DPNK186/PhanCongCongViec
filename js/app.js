@@ -11,6 +11,7 @@
   var Personnel = GuardApp.Personnel;
   var Scheduler = GuardApp.Scheduler;
   var Advisory = GuardApp.Advisory;
+  var Tasks = GuardApp.Tasks;
   var Export = GuardApp.Export;
   var Sync = GuardApp.Sync;
   var UI = GuardApp.UI;
@@ -29,6 +30,10 @@
     slotMetric: 'both',
     summaryGroupBy: 'rank',
     summaryMemberId: '',
+    tasksDate: Tasks ? Tasks.getTodayISO() : '',
+    tasksScope: 'week',
+    tasksFilterTaskKey: '',
+    tasksFilterRank: 'all',
     absFilterMemberId: '',
     batchEditMode: false,
     batchDrafts: {},
@@ -99,7 +104,7 @@
 
     var kpiEl = document.getElementById('kpi-strip');
     if (kpiEl) {
-      kpiEl.classList.toggle('hidden', tabId === 'personnel' || tabId === 'about');
+      kpiEl.classList.toggle('hidden', tabId === 'tasks' || tabId === 'personnel' || tabId === 'about');
     }
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -419,6 +424,103 @@
       Export.exportAbsencesCSV(appState);
       UI.showToast('Đã xuất CSV danh sách Nghỉ phép & Công tác.', 'success');
     });
+
+    // Tab 3: Công việc (Tasks) Panel Events
+    var tasksPanelEl = document.getElementById('tasks-panel-content');
+    if (tasksPanelEl) {
+      tasksPanelEl.addEventListener('click', function (e) {
+        var trigger = e.target.closest('.tasks-date-trigger');
+        if (trigger && e.target.id !== 'tasks-date-picker') {
+          var picker = document.getElementById('tasks-date-picker');
+          if (picker && typeof picker.showPicker === 'function') {
+            try { picker.showPicker(); } catch (err) { /* ignore */ }
+          }
+        }
+        var btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        var action = btn.getAttribute('data-action');
+
+        if (action === 'tasks-open-assign') {
+          UI.openAssignTaskModal(getCtx(), { dateStr: uiState.tasksDate });
+          return;
+        }
+        if (action === 'tasks-open-catalog') {
+          UI.openTaskCatalogModal(getCtx());
+          return;
+        }
+        if (action === 'tasks-export-csv') {
+          Export.exportTasksCSV({
+            state: appState,
+            scope: uiState.tasksScope,
+            anchorDateStr: uiState.tasksDate,
+            year: appState.currentYear,
+            month: appState.currentMonth,
+            taskFilterKey: uiState.tasksFilterTaskKey,
+            rankFilter: uiState.tasksFilterRank
+          });
+          UI.showToast('Đã xuất CSV tổng hợp công việc.', 'success');
+          return;
+        }
+        if (action === 'tasks-shift-day') {
+          var delta = parseInt(btn.getAttribute('data-delta'), 10) || 0;
+          var nextDate = State.shiftDateISO(uiState.tasksDate || (Tasks ? Tasks.getTodayISO() : ''), delta);
+          if (nextDate) {
+            uiState.tasksDate = nextDate;
+            UI.renderTasksPanel(getCtx());
+          }
+          return;
+        }
+        if (action === 'tasks-jump-today') {
+          uiState.tasksDate = Tasks ? Tasks.getTodayISO() : '';
+          UI.renderTasksPanel(getCtx());
+          return;
+        }
+        if (action === 'tasks-scope') {
+          var sc = btn.getAttribute('data-scope');
+          uiState.tasksScope = sc === 'month' ? 'month' : 'week';
+          UI.renderTasksPanel(getCtx());
+          return;
+        }
+        if (action === 'tasks-edit-assignment') {
+          var editId = btn.getAttribute('data-id');
+          if (editId) UI.openAssignTaskModal(getCtx(), { assignmentId: editId });
+          return;
+        }
+        if (action === 'tasks-delete-assignment') {
+          var delId = btn.getAttribute('data-id');
+          if (!delId) return;
+          commitMutation(function (st) {
+            st.taskAssignments = (st.taskAssignments || []).filter(function (a) { return a.id !== delId; });
+          }, 'Đã xóa lượt giao việc.');
+          return;
+        }
+        if (action === 'tasks-member-detail') {
+          var memId = btn.getAttribute('data-member-id');
+          if (memId) UI.openMemberTasksModal(getCtx(), memId);
+          return;
+        }
+      });
+
+      tasksPanelEl.addEventListener('change', function (e) {
+        if (!e.target) return;
+        if (e.target.id === 'tasks-date-picker') {
+          if (e.target.value && State.parseDateISO(e.target.value)) {
+            uiState.tasksDate = e.target.value;
+            UI.renderTasksPanel(getCtx());
+          }
+          return;
+        }
+        if (e.target.id === 'tasks-filter-task') {
+          uiState.tasksFilterTaskKey = e.target.value || '';
+          UI.renderTasksPanel(getCtx());
+          return;
+        }
+        if (e.target.id === 'tasks-filter-rank') {
+          uiState.tasksFilterRank = e.target.value || 'all';
+          UI.renderTasksPanel(getCtx());
+        }
+      });
+    }
 
     // Global JSON Import file input (kept outside dynamic container in Tab 4)
     document.getElementById('input-import-file').addEventListener('change', function (e) {
@@ -1787,6 +1889,73 @@
         return;
       }
 
+      if (action === 'assign-pick-task' || action === 'assign-use-similar') {
+        var pickedName = btn.getAttribute('data-task-name') || '';
+        var taskNameInput = document.getElementById('assign-task-name');
+        if (taskNameInput) {
+          taskNameInput.value = pickedName;
+          refreshAssignTaskModalDynamic();
+          taskNameInput.focus();
+        } else {
+          var catNameInput = document.getElementById('catalog-new-name');
+          if (catNameInput) {
+            catNameInput.value = pickedName;
+            var catSim = document.getElementById('catalog-similar-box');
+            if (catSim) catSim.innerHTML = UI.renderTaskSimilarBoxHtml(appState.taskCatalog, pickedName, null);
+            catNameInput.focus();
+          }
+        }
+        return;
+      }
+
+      if (action === 'catalog-rename-task') {
+        var renId = btn.getAttribute('data-id');
+        var curTask = (appState.taskCatalog || []).filter(function (t) { return t.id === renId; })[0];
+        if (!curTask || !Tasks) return;
+        var nextTitle = typeof window !== 'undefined' && typeof window.prompt === 'function'
+          ? window.prompt('Nhập tên mới cho đầu mục "' + curTask.name + '":', curTask.name)
+          : '';
+        if (nextTitle === null) return;
+        var cleanNext = String(nextTitle || '').trim();
+        if (!cleanNext) {
+          UI.showToast('Tên đầu mục không được để trống.', 'warn');
+          return;
+        }
+        var renRes = null;
+        var dupCheck = Tasks.findSimilarTasks(appState.taskCatalog, cleanNext, renId);
+        if (dupCheck.exact) {
+          UI.showToast('Đã tồn tại đầu mục "' + dupCheck.exact.name + '".', 'warn');
+          return;
+        }
+        commitMutation(function (st) {
+          renRes = Tasks.renameTask(st, renId, cleanNext, curTask.note);
+        }, renRes && renRes.ok === false ? renRes.error : 'Đã đổi tên đầu mục công việc.');
+        UI.openTaskCatalogModal(getCtx());
+        return;
+      }
+
+      if (action === 'catalog-toggle-archive') {
+        var arcId = btn.getAttribute('data-id');
+        var targetArc = (appState.taskCatalog || []).filter(function (t) { return t.id === arcId; })[0];
+        if (!targetArc || !Tasks) return;
+        var nextArchived = !targetArc.archived;
+        commitMutation(function (st) {
+          Tasks.toggleArchiveTask(st, arcId, nextArchived);
+        }, nextArchived ? 'Đã ẩn đầu mục khỏi danh sách chọn nhanh.' : 'Đã khôi phục đầu mục.', 'info');
+        UI.openTaskCatalogModal(getCtx());
+        return;
+      }
+
+      if (action === 'catalog-delete-task') {
+        var delTaskId = btn.getAttribute('data-id');
+        if (!delTaskId || !Tasks) return;
+        commitMutation(function (st) {
+          Tasks.deleteTaskFromCatalog(st, delTaskId);
+        }, 'Đã xóa đầu mục (lịch sử giao việc cũ vẫn được giữ nguyên).', 'info');
+        UI.openTaskCatalogModal(getCtx());
+        return;
+      }
+
       if (action === 'warning-open-cell') {
         var wDay = parseInt(btn.getAttribute('data-day'), 10);
         var wSlot = parseInt(btn.getAttribute('data-slot-id'), 10);
@@ -2126,7 +2295,75 @@
       }
     });
 
+    function getAssignModalSelectedIds() {
+      var boxes = modalBodyEl.querySelectorAll('input[name="assign-member-ids"]:checked');
+      var ids = [];
+      for (var i = 0; i < boxes.length; i++) {
+        ids.push(boxes[i].value);
+      }
+      return ids;
+    }
+
+    function refreshAssignTaskModalDynamic() {
+      var assignForm = document.getElementById('form-assign-task');
+      if (!assignForm || !Tasks) return;
+      var dateEl = document.getElementById('assign-task-date');
+      var scopeEl = document.getElementById('assign-task-time-scope');
+      var nameEl = document.getElementById('assign-task-name');
+      var simBox = document.getElementById('assign-task-similar-box');
+      var candBox = document.getElementById('assign-task-candidates');
+      var chipsWrap = document.getElementById('assign-task-catalog-chips');
+
+      var dateStr = dateEl && State.parseDateISO(dateEl.value) ? dateEl.value : Tasks.getTodayISO();
+      var todayISO = Tasks.getTodayISO();
+      if (scopeEl) {
+        var nowOpt = scopeEl.querySelector('option[value="now"]');
+        if (dateStr === todayISO && !nowOpt) {
+          var opt = document.createElement('option');
+          opt.value = 'now';
+          opt.textContent = Tasks.TASK_TIME_SCOPES.now.label;
+          scopeEl.appendChild(opt);
+        } else if (dateStr !== todayISO && nowOpt) {
+          if (scopeEl.value === 'now') scopeEl.value = 'all_day';
+          nowOpt.parentNode.removeChild(nowOpt);
+        }
+      }
+
+      var taskName = nameEl ? nameEl.value : '';
+      var scopeVal = scopeEl ? scopeEl.value : 'all_day';
+      var editId = assignForm.getAttribute('data-edit-id') || '';
+
+      if (simBox) {
+        simBox.innerHTML = UI.renderTaskSimilarBoxHtml(appState.taskCatalog, taskName, null);
+      }
+      if (chipsWrap) {
+        var normInput = Tasks.normalizeVietnameseText(taskName);
+        var chipBtns = chipsWrap.querySelectorAll('.task-chip-btn');
+        for (var cb = 0; cb < chipBtns.length; cb++) {
+          var isAct = Tasks.normalizeVietnameseText(chipBtns[cb].getAttribute('data-task-name')) === normInput && normInput !== '';
+          chipBtns[cb].classList.toggle('is-active', isAct);
+        }
+      }
+      if (candBox) {
+        var selectedIds = getAssignModalSelectedIds();
+        var simMatch = Tasks.findSimilarTasks(appState.taskCatalog, taskName, null);
+        var resolvedTaskId = simMatch.exact ? simMatch.exact.id : '';
+        candBox.innerHTML = UI.renderTaskCandidatesHtml(appState, {
+          dateStr: dateStr,
+          taskId: resolvedTaskId,
+          taskName: taskName,
+          timeSlotScope: scopeVal,
+          excludeAssignmentId: editId,
+          selectedMemberIds: selectedIds
+        });
+      }
+    }
+
     modalBodyEl.addEventListener('change', function (e) {
+      if (e.target && (e.target.id === 'assign-task-date' || e.target.id === 'assign-task-time-scope')) {
+        refreshAssignTaskModalDynamic();
+        return;
+      }
       if (e.target && e.target.id === 'daily-view-date-input') {
         if (e.target.value && State.parseDateISO(e.target.value)) {
           var prevStage = modalBodyEl.querySelector('.daily-swipe-stage');
@@ -2154,11 +2391,118 @@
     });
 
     document.getElementById('modal-body').addEventListener('input', function (e) {
-      var form = e.target.closest('#form-edit-member, #form-edit-absence');
+      var form = e.target.closest('#form-edit-member, #form-edit-absence, #form-assign-task, #form-add-catalog-task');
       if (form) UI.clearFormErrors(form);
+      if (e.target && e.target.id === 'assign-task-name') {
+        refreshAssignTaskModalDynamic();
+        return;
+      }
+      if (e.target && e.target.id === 'catalog-new-name') {
+        var catSimBox = document.getElementById('catalog-similar-box');
+        if (catSimBox) {
+          catSimBox.innerHTML = UI.renderTaskSimilarBoxHtml(appState.taskCatalog, e.target.value, null);
+        }
+      }
     });
 
     document.getElementById('modal-body').addEventListener('submit', function (e) {
+      if (e.target.id === 'form-assign-task' && Tasks) {
+        e.preventDefault();
+        UI.clearFormErrors(e.target);
+        var editAssignId = e.target.getAttribute('data-edit-id') || '';
+        var dateEl = document.getElementById('assign-task-date');
+        var scopeEl = document.getElementById('assign-task-time-scope');
+        var nameEl = document.getElementById('assign-task-name');
+        var noteEl = document.getElementById('assign-task-note');
+
+        var dateVal = dateEl ? dateEl.value : '';
+        var scopeVal = scopeEl ? scopeEl.value : 'all_day';
+        var rawTaskName = nameEl ? nameEl.value.trim() : '';
+        var noteVal = noteEl ? noteEl.value.trim() : '';
+
+        if (!State.parseDateISO(dateVal)) {
+          UI.showToast('Ngày thực hiện không hợp lệ.', 'warn');
+          return;
+        }
+        if (!rawTaskName) {
+          UI.setFieldError('assign-task-name', 'err-assign-task-name', 'Vui lòng chọn hoặc nhập tên công việc.');
+          if (nameEl) nameEl.focus();
+          return;
+        }
+
+        var selectedIds = getAssignModalSelectedIds();
+        if (selectedIds.length === 0) {
+          UI.setFieldError('', 'err-assign-members', 'Vui lòng chọn ít nhất 1 quân nhân đảm nhiệm.');
+          UI.showToast('Vui lòng chọn ít nhất 1 quân nhân đảm nhiệm.', 'warn');
+          return;
+        }
+
+        var createdNewTask = false;
+        commitMutation(function (st) {
+          var ensured = Tasks.ensureOrCreateTask(st, rawTaskName, '');
+          var taskObj = ensured.task;
+          createdNewTask = Boolean(ensured.created);
+          if (!Array.isArray(st.taskAssignments)) st.taskAssignments = [];
+
+          if (editAssignId) {
+            for (var i = 0; i < st.taskAssignments.length; i++) {
+              if (st.taskAssignments[i].id === editAssignId) {
+                st.taskAssignments[i].date = dateVal;
+                st.taskAssignments[i].taskId = taskObj.id;
+                st.taskAssignments[i].taskName = taskObj.name;
+                st.taskAssignments[i].memberIds = selectedIds.slice();
+                st.taskAssignments[i].timeSlotScope = scopeVal;
+                st.taskAssignments[i].note = noteVal;
+                break;
+              }
+            }
+          } else {
+            st.taskAssignments.push({
+              id: State.generateId('ta'),
+              date: dateVal,
+              taskId: taskObj.id,
+              taskName: taskObj.name,
+              memberIds: selectedIds.slice(),
+              timeSlotScope: scopeVal,
+              note: noteVal,
+              createdAt: new Date().toISOString()
+            });
+          }
+
+          st.taskAssignments = State.sanitizeTaskAssignments(st.taskAssignments, st.personnel, st.taskCatalog);
+          uiState.tasksDate = dateVal;
+        }, editAssignId
+          ? 'Đã cập nhật phân công công việc.'
+          : ('Đã giao việc "' + rawTaskName + '"' + (createdNewTask ? ' và lưu vào danh mục.' : '.')));
+        UI.closeModal();
+        return;
+      }
+
+      if (e.target.id === 'form-add-catalog-task' && Tasks) {
+        e.preventDefault();
+        UI.clearFormErrors(e.target);
+        var catNameEl = document.getElementById('catalog-new-name');
+        var catNoteEl = document.getElementById('catalog-new-note');
+        var catName = catNameEl ? catNameEl.value.trim() : '';
+        var catNote = catNoteEl ? catNoteEl.value.trim() : '';
+        if (!catName) {
+          UI.setFieldError('catalog-new-name', 'err-catalog-new-name', 'Vui lòng nhập tên đầu mục công việc.');
+          if (catNameEl) catNameEl.focus();
+          return;
+        }
+        var ensureRes = null;
+        commitMutation(function (st) {
+          ensureRes = Tasks.ensureOrCreateTask(st, catName, catNote);
+        });
+        if (ensureRes && !ensureRes.created) {
+          UI.showToast('Đã có đầu mục "' + ensureRes.task.name + '".', 'info');
+        } else {
+          UI.showToast('Đã thêm đầu mục "' + catName + '".', 'success');
+        }
+        UI.openTaskCatalogModal(getCtx());
+        return;
+      }
+
       if (e.target.id === 'form-edit-absence') {
         e.preventDefault();
         UI.clearFormErrors(e.target);

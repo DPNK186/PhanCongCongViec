@@ -9,7 +9,8 @@
       require('./constants.js'),
       require('./state.js'),
       require('./personnel.js'),
-      require('./scheduler.js')
+      require('./scheduler.js'),
+      require('./tasks.js')
     );
   } else {
     root.GuardApp = root.GuardApp || {};
@@ -17,10 +18,11 @@
       root.GuardApp.Constants,
       root.GuardApp.State,
       root.GuardApp.Personnel,
-      root.GuardApp.Scheduler
+      root.GuardApp.Scheduler,
+      root.GuardApp.Tasks
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Constants, State, Personnel, Scheduler) {
+})(typeof self !== 'undefined' ? self : this, function (Constants, State, Personnel, Scheduler, Tasks) {
   'use strict';
 
   var DEFAULT_CSV_DELIMITER = ';';
@@ -843,6 +845,81 @@
     return triggerDownload('nghi-phep-cong-tac.csv', csv, 'text/csv;charset=utf-8');
   }
 
+  /**
+   * 7. CSV độc lập Menu 3: Tổng hợp & Nhật ký phân công công việc
+   */
+  function buildTasksCSV(params) {
+    var opts = params || {};
+    var state = opts.state || {};
+    var scope = opts.scope === 'month' ? 'month' : 'week';
+    var anchorDateStr = opts.anchorDateStr || (Tasks ? Tasks.getTodayISO() : '');
+    var summary = Tasks ? Tasks.computeTaskSummary({
+      state: state,
+      scope: scope,
+      anchorDateStr: anchorDateStr,
+      year: opts.year,
+      month: opts.month,
+      taskFilterKey: opts.taskFilterKey || '',
+      rankFilter: opts.rankFilter || 'all'
+    }) : { period: { label: '', startISO: '', endISO: '' }, rows: [], assignments: [] };
+
+    var nameMap = {};
+    var personnel = state.personnel || [];
+    for (var i = 0; i < personnel.length; i++) {
+      nameMap[personnel[i].id] = personnel[i].name;
+    }
+
+    var rankLabelMap = { soldier: 'Chiến sĩ', nco: 'QNCN', officer: 'Sĩ quan' };
+    var lines = [];
+
+    lines.push(csvRow(['# TỔNG HỢP CÔNG VIỆC (' + summary.period.label + ')']));
+    lines.push(csvRow(['Mã QN', 'Họ và tên', 'Đối tượng', 'Tổng lượt', 'Chi tiết công việc', 'Lần gần nhất']));
+    for (var r = 0; r < summary.rows.length; r++) {
+      var row = summary.rows[r];
+      var detailParts = Object.keys(row.byTask).map(function (tName) {
+        return tName + ' (' + row.byTask[tName] + ')';
+      });
+      lines.push(csvRow([
+        row.id,
+        row.name,
+        rankLabelMap[row.rank] || row.rank,
+        row.totalCount,
+        detailParts.join(', '),
+        row.lastDate ? State.formatDateVN(row.lastDate) : ''
+      ]));
+    }
+
+    lines.push('');
+    lines.push(csvRow(['# NHẬT KÝ GIAO VIỆC THEO NGÀY (' + summary.period.label + ')']));
+    lines.push(csvRow(['Ngày', 'Thứ', 'Công việc', 'Khung giờ', 'Quân nhân đảm nhiệm', 'Ghi chú']));
+    for (var a = 0; a < summary.assignments.length; a++) {
+      var asg = summary.assignments[a];
+      var parsed = State.parseDateISO(asg.date);
+      var wLabel = parsed ? State.getWeekdayLabel(parsed.year, parsed.month, parsed.day) : '';
+      var scopeInfo = Tasks ? Tasks.getScopeInfo(asg.timeSlotScope, state) : { shortLabel: asg.timeSlotScope || '' };
+      var mNames = (asg.memberIds || []).map(function (mid) { return nameMap[mid] || mid; }).join(', ');
+      lines.push(csvRow([
+        State.formatDateVN(asg.date),
+        wLabel,
+        asg.taskName,
+        scopeInfo.shortLabel || scopeInfo.label || '',
+        mNames,
+        asg.note || ''
+      ]));
+    }
+
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  function exportTasksCSV(params) {
+    var opts = params || {};
+    var csv = buildTasksCSV(opts);
+    var fname = opts.scope === 'month'
+      ? ('cong-viec-thang-' + opts.year + '-' + State.pad2(opts.month) + '.csv')
+      : ('cong-viec-tuan-' + (opts.anchorDateStr || 'hien-tai') + '.csv');
+    return triggerDownload(fname, csv, 'text/csv;charset=utf-8');
+  }
+
   return {
     parseCSV: parseCSV,
     exportJSON: exportJSON,
@@ -855,11 +932,13 @@
     parsePersonnelCSV: parsePersonnelCSV,
     applyPersonnelImportPlan: applyPersonnelImportPlan,
     buildAbsencesCSV: buildAbsencesCSV,
+    buildTasksCSV: buildTasksCSV,
     exportCSV: exportCSV,
     exportScheduleCSV: exportScheduleCSV,
     exportSlotComparisonCSV: exportSlotComparisonCSV,
     exportFairnessCSV: exportFairnessCSV,
     exportPersonnelCSV: exportPersonnelCSV,
-    exportAbsencesCSV: exportAbsencesCSV
+    exportAbsencesCSV: exportAbsencesCSV,
+    exportTasksCSV: exportTasksCSV
   };
 });

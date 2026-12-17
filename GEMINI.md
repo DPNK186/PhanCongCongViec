@@ -3,7 +3,7 @@
 ## 1. Tổng quan Dự án
 - **Tên ứng dụng:** Lịch Gác — Điều Phối Ca Trực Thông Minh
 - **Tác giả:** `ĐPNE03`
-- **Phiên bản hiện tại:** `v2.0.1`
+- **Phiên bản hiện tại:** `v2.1.0`
 - **Kiến trúc:** Single-Page Application (SPA) thuần client-side, **100% offline-first**, triển khai tĩnh trên **GitHub Pages** và hỗ trợ **PWA** (`manifest.json` + `sw.js`). Không có backend server hay build bundler.
 - **Lưu trữ dữ liệu:** Lưu đồng bộ tại `LocalStorage` (`guard_scheduler_state_v2`) và sao lưu tự động tại `IndexedDB` (`GuardSchedulerDB`).
 
@@ -30,7 +30,7 @@
 
 | Đường dẫn | Vai trò |
 | :--- | :--- |
-| `index.html` | Khung HTML SPA, meta PWA, 4 tab điều hướng (`Lịch gác`, `Tổng hợp`, `Quản lý`, `Thông tin`) |
+| `index.html` | Khung HTML SPA, meta PWA, 5 tab điều hướng (`Lịch gác`, `Tổng hợp`, `Công việc`, `Quản lý`, `Thông tin`) |
 | `css/styles.css` | CSS Variables (Sáng/Tối), sticky matrix solid, nav cố định Top (Desktop/Landscape) & Bottom (Mobile/Portrait) |
 | `manifest.json` | Khai báo PWA (`Lịch Gác`, icons `192`/`512`/`svg`, `display: standalone`) |
 | `sw.js` | Service Worker precache & Network-First fallback cache; kích hoạt `SKIP_WAITING` khi update |
@@ -41,6 +41,7 @@
 | `js/personnel.js` | Quản lý vòng đời quân nhân (`active`/`inactive`/`deleted`), Unique ID bất biến, phát hiện trùng tên, Batch Edit & Hard Delete |
 | `js/scheduler.js` | Ràng buộc cứng/mềm, định mức quy đổi, bộ tối ưu 2 giai đoạn (Greedy + Local Search), thống kê theo khung giờ |
 | `js/advisory.js` | Kiểm tra đổi ca 2 chiều & xếp hạng ứng viên thay ca đột xuất kèm giải thích tiếng Việt |
+| `js/tasks.js` | Quản lý đầu mục công việc (phát hiện trùng/tương tự), gợi ý người đảm nhiệm theo lịch gác/nghỉ phép, tổng hợp ngày/tuần/tháng |
 | `js/export.js` | Sao lưu/khôi phục JSON, xuất/nhập CSV (UTF-8 BOM) tổng hợp và độc lập theo từng menu |
 | `js/crypto.js` | Lớp mã hóa đầu-cuối Web Crypto (`PBKDF2-SHA256` 600.000 vòng + Domain Separation + `AES-256-GCM`, định dạng `LG-ENC-V2`, tương thích ngược `LG-ENC-V1`) |
 | `js/tokenStore.js` | Lưu trữ Token bảo mật (IETF Patterns C & D): Access Token chỉ giữ trong RAM, Refresh Token mã hóa `AES-256-GCM` (`extractable: false`) tại `GuardSchedulerAuthVault` |
@@ -57,7 +58,7 @@
 
 1. **Kiểm tra bắt buộc sau mọi chỉnh sửa mã nguồn:**
    ```powershell
-   $files = @('sw.js','js/constants.js','js/icons.js','js/state.js','js/personnel.js','js/scheduler.js','js/advisory.js','js/export.js','js/crypto.js','js/tokenStore.js','js/sync.js','js/ui.js','js/pwa.js','js/app.js','tests/verify.js'); foreach ($f in $files) { node --check $f; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }; node tests/verify.js
+   $files = @('sw.js','js/constants.js','js/icons.js','js/state.js','js/personnel.js','js/scheduler.js','js/advisory.js','js/tasks.js','js/export.js','js/crypto.js','js/tokenStore.js','js/sync.js','js/ui.js','js/pwa.js','js/app.js','tests/verify.js'); foreach ($f in $files) { node --check $f; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }; node tests/verify.js
    ```
    Tất cả tệp phải qua `node --check` và `node tests/verify.js` đạt **100% PASS**.
 

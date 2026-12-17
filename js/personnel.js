@@ -179,6 +179,19 @@
 
     state.personnel = state.personnel.filter(function (p) { return p.id !== memberId; });
     state.absences = (state.absences || []).filter(function (a) { return a.memberId !== memberId; });
+    if (Array.isArray(state.taskAssignments)) {
+      var nextAssignments = [];
+      for (var ta = 0; ta < state.taskAssignments.length; ta++) {
+        var assign = state.taskAssignments[ta];
+        if (!assign) continue;
+        var keptMembers = (assign.memberIds || []).filter(function (mid) { return mid !== memberId; });
+        if (keptMembers.length > 0) {
+          assign.memberIds = keptMembers;
+          nextAssignments.push(assign);
+        }
+      }
+      state.taskAssignments = nextAssignments;
+    }
 
     var clearedShifts = 0;
     var schedules = state.schedules || {};

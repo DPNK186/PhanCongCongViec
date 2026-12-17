@@ -31,7 +31,7 @@
           <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="brand-logo">
           <div class="brand-copy">
             <h1 class="brand-title">Lịch Gác</h1>
-            <p class="brand-subtitle">v2.0.1 · ĐPNE03</p>
+            <p class="brand-subtitle">v2.1.0 · ĐPNE03</p>
           </div>
         </div>
         <div class="topbar-head-actions">
@@ -83,21 +83,35 @@
 
     <!-- ADAPTIVE NAVIGATION BAR (Sticky Top on Desktop/Landscape · Fixed Bottom on Mobile/Portrait) -->
     <nav id="tab-buttons" class="tabs-bar" role="tablist" aria-label="Điều hướng chính">
-      <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true">
+      <button type="button" class="tab-btn active" data-tab="schedule" role="tab" aria-selected="true" title="Lịch gác">
         <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-        <span class="tab-label">1. Lịch gác</span>
+        <span class="tab-label tab-label-desktop">1. Lịch gác</span>
+        <span class="tab-label tab-label-mobile-full">Lịch gác</span>
+        <span class="tab-label tab-label-mobile-short">LG</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="fairness" role="tab" aria-selected="false">
+      <button type="button" class="tab-btn" data-tab="fairness" role="tab" aria-selected="false" title="Tổng hợp">
         <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span>
-        <span class="tab-label">2. Tổng hợp</span>
+        <span class="tab-label tab-label-desktop">2. Tổng hợp</span>
+        <span class="tab-label tab-label-mobile-full">Tổng hợp</span>
+        <span class="tab-label tab-label-mobile-short">TH</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="personnel" role="tab" aria-selected="false">
+      <button type="button" class="tab-btn" data-tab="tasks" role="tab" aria-selected="false" title="Công việc">
+        <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+        <span class="tab-label tab-label-desktop">3. Công việc</span>
+        <span class="tab-label tab-label-mobile-full">Công việc</span>
+        <span class="tab-label tab-label-mobile-short">CV</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="personnel" role="tab" aria-selected="false" title="Quản lý">
         <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span>
-        <span class="tab-label">3. Quản lý</span>
+        <span class="tab-label tab-label-desktop">4. Quản lý</span>
+        <span class="tab-label tab-label-mobile-full">Quản lý</span>
+        <span class="tab-label tab-label-mobile-short">QL</span>
       </button>
-      <button type="button" class="tab-btn" data-tab="about" role="tab" aria-selected="false">
+      <button type="button" class="tab-btn" data-tab="about" role="tab" aria-selected="false" title="Thông tin">
         <span class="tab-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="ui-icon"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
-        <span class="tab-label">4. Thông tin</span>
+        <span class="tab-label tab-label-desktop">5. Thông tin</span>
+        <span class="tab-label tab-label-mobile-full">Thông tin</span>
+        <span class="tab-label tab-label-mobile-short">TT</span>
       </button>
     </nav>
 
@@ -249,7 +263,12 @@
         </div>
       </section>
 
-      <!-- TAB 3: OPEN ROSTER, EXPANDABLE ABSENCES & EXPANDABLE SETTINGS -->
+      <!-- TAB 3: DAILY TASK ASSIGNMENT & WEEKLY/MONTHLY SUMMARY -->
+      <section id="panel-tasks" class="tab-panel">
+        <div id="tasks-panel-content"></div>
+      </section>
+
+      <!-- TAB 4: OPEN ROSTER, EXPANDABLE ABSENCES & EXPANDABLE SETTINGS -->
       <section id="panel-personnel" class="tab-panel">
         <div class="grid-two-col">
           <!-- ROSTER MANAGER (Mặc định thu gọn, mở rộng khi cần) -->
@@ -449,7 +468,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: BACKUP, EXPORT, PRINT, AUTHOR & VERSION -->
+      <!-- TAB 5: BACKUP, EXPORT, PRINT, AUTHOR & VERSION -->
       <section id="panel-about" class="tab-panel">
         <input type="file" id="input-import-file" accept=".json,application/json" hidden>
         <div id="about-panel-content"></div>
@@ -480,6 +499,7 @@
   <script src="js/personnel.js"></script>
   <script src="js/scheduler.js"></script>
   <script src="js/advisory.js"></script>
+  <script src="js/tasks.js"></script>
   <script src="js/export.js"></script>
   <script src="js/crypto.js"></script>
   <script src="js/tokenStore.js"></script>

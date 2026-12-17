@@ -46,6 +46,13 @@
     return pad2(parsed.day) + '/' + pad2(parsed.month) + '/' + parsed.year;
   }
 
+  function shiftDateISO(isoStr, deltaDays) {
+    var parsed = parseDateISO(isoStr);
+    if (!parsed) return '';
+    var dt = new Date(parsed.year, parsed.month - 1, parsed.day + Number(deltaDays || 0));
+    return formatDateISO(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+  }
+
   function getMonthKey(year, month) {
     return year + '-' + pad2(month);
   }
@@ -339,7 +346,9 @@
         familyRestV2Migrated: true,
         familyNextMorningV3Migrated: true
       },
-      schedules: {}
+      schedules: {},
+      taskCatalog: [],
+      taskAssignments: []
     };
   }
 
@@ -613,6 +622,117 @@
     return result;
   }
 
+  var VALID_TASK_TIME_SCOPES = {
+    all_day: true,
+    morning: true,
+    noon: true,
+    afternoon: true,
+    evening: true,
+    now: true
+  };
+
+  function isValidTaskTimeScope(scope) {
+    if (!scope || typeof scope !== 'string') return false;
+    if (VALID_TASK_TIME_SCOPES[scope]) return true;
+    return /^slot_(?:[1-9]|10|11)$/.test(scope);
+  }
+
+  function sanitizeTaskCatalog(rawCatalog) {
+    if (!Array.isArray(rawCatalog)) return [];
+    var seenIds = {};
+    var out = [];
+    for (var i = 0; i < rawCatalog.length; i++) {
+      var item = rawCatalog[i];
+      if (!item || typeof item !== 'object') continue;
+      var name = String(item.name || '').trim().replace(/\s+/g, ' ');
+      if (!name) continue;
+      var id = String(item.id || generateId('tk')).trim();
+      while (seenIds[id]) {
+        id = generateId('tk');
+      }
+      seenIds[id] = true;
+      out.push({
+        id: id,
+        name: name,
+        note: String(item.note || '').trim(),
+        archived: Boolean(item.archived),
+        createdAt: String(item.createdAt || '').trim()
+      });
+    }
+    return out;
+  }
+
+  function sanitizeTaskAssignments(rawAssignments, personnel, taskCatalog) {
+    if (!Array.isArray(rawAssignments)) return [];
+    var memberIdsMap = {};
+    var pList = Array.isArray(personnel) ? personnel : [];
+    for (var i = 0; i < pList.length; i++) {
+      if (pList[i] && pList[i].id) memberIdsMap[pList[i].id] = true;
+    }
+
+    var catalogById = {};
+    var cList = Array.isArray(taskCatalog) ? taskCatalog : [];
+    for (var c = 0; c < cList.length; c++) {
+      if (cList[c] && cList[c].id) catalogById[cList[c].id] = cList[c];
+    }
+
+    var seenAssignIds = {};
+    var out = [];
+    for (var j = 0; j < rawAssignments.length; j++) {
+      var item = rawAssignments[j];
+      if (!item || typeof item !== 'object') continue;
+      var parsedDate = parseDateISO(item.date);
+      if (!parsedDate) continue;
+      var dateStr = formatDateISO(parsedDate.year, parsedDate.month, parsedDate.day);
+
+      var taskId = String(item.taskId || '').trim();
+      var catalogEntry = taskId ? catalogById[taskId] : null;
+      var taskName = String(item.taskName || '').trim().replace(/\s+/g, ' ');
+      if (!taskName && catalogEntry) {
+        taskName = catalogEntry.name;
+      }
+      if (!taskName) continue;
+
+      var cleanMembers = [];
+      var seenMembers = {};
+      if (Array.isArray(item.memberIds)) {
+        for (var m = 0; m < item.memberIds.length; m++) {
+          var mid = String(item.memberIds[m] || '').trim();
+          if (mid && memberIdsMap[mid] && !seenMembers[mid]) {
+            seenMembers[mid] = true;
+            cleanMembers.push(mid);
+          }
+        }
+      }
+
+      var id = String(item.id || generateId('ta')).trim();
+      while (seenAssignIds[id]) {
+        id = generateId('ta');
+      }
+      seenAssignIds[id] = true;
+
+      var scope = isValidTaskTimeScope(item.timeSlotScope) ? item.timeSlotScope : 'all_day';
+
+      out.push({
+        id: id,
+        date: dateStr,
+        taskId: taskId,
+        taskName: taskName,
+        memberIds: cleanMembers,
+        timeSlotScope: scope,
+        note: String(item.note || '').trim(),
+        createdAt: String(item.createdAt || '').trim()
+      });
+    }
+
+    out.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+      return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+    });
+    return out;
+  }
+
   function sanitizeState(raw) {
     var base = createDefaultState();
     if (!raw || typeof raw !== 'object') return base;
@@ -625,6 +745,8 @@
     var absences = sanitizeAbsences(raw.absences, personnel);
     var settings = sanitizeSettings(raw.settings);
     var schedules = sanitizeSchedules(raw.schedules, personnel);
+    var taskCatalog = sanitizeTaskCatalog(raw.taskCatalog);
+    var taskAssignments = sanitizeTaskAssignments(raw.taskAssignments, personnel, taskCatalog);
 
     return {
       version: 2,
@@ -633,7 +755,9 @@
       personnel: personnel,
       absences: absences,
       settings: settings,
-      schedules: schedules
+      schedules: schedules,
+      taskCatalog: taskCatalog,
+      taskAssignments: taskAssignments
     };
   }
 
@@ -789,6 +913,7 @@
     formatDateISO: formatDateISO,
     parseDateISO: parseDateISO,
     formatDateVN: formatDateVN,
+    shiftDateISO: shiftDateISO,
     getMonthKey: getMonthKey,
     parseMonthKey: parseMonthKey,
     getWeekdayLabel: getWeekdayLabel,
@@ -803,6 +928,8 @@
     getMonthAvailabilitySummary: getMonthAvailabilitySummary,
     entryKey: entryKey,
     createDefaultState: createDefaultState,
+    sanitizeTaskCatalog: sanitizeTaskCatalog,
+    sanitizeTaskAssignments: sanitizeTaskAssignments,
     sanitizeState: sanitizeState,
     getMonthSchedule: getMonthSchedule,
     setMonthSchedule: setMonthSchedule,

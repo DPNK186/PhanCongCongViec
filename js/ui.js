@@ -12,7 +12,8 @@
       require('./state.js'),
       require('./personnel.js'),
       require('./scheduler.js'),
-      require('./advisory.js')
+      require('./advisory.js'),
+      require('./tasks.js')
     );
   } else {
     root.GuardApp = root.GuardApp || {};
@@ -22,10 +23,11 @@
       root.GuardApp.State,
       root.GuardApp.Personnel,
       root.GuardApp.Scheduler,
-      root.GuardApp.Advisory
+      root.GuardApp.Advisory,
+      root.GuardApp.Tasks
     );
   }
-})(typeof self !== 'undefined' ? self : this, function (Constants, Icons, State, Personnel, Scheduler, Advisory) {
+})(typeof self !== 'undefined' ? self : this, function (Constants, Icons, State, Personnel, Scheduler, Advisory, Tasks) {
   'use strict';
 
   var lastFocusedElement = null;
@@ -1919,6 +1921,7 @@
       + '      <h3>Dữ liệu cục bộ trên máy</h3>'
       + '      <p><strong>Quân số hiện tại:</strong> ' + state.personnel.length + ' người (' + stats.activeMemberCount + ' người hoạt động T' + State.pad2(stats.month) + ')</p>'
       + '      <p><strong>Lịch nghỉ phép / công tác:</strong> ' + (state.absences || []).length + ' đợt</p>'
+      + '      <p><strong>Công việc đã lưu:</strong> ' + (state.taskCatalog || []).length + ' đầu mục · ' + (state.taskAssignments || []).length + ' lượt giao</p>'
       + '      <p><strong>Số tháng đã lưu lịch:</strong> ' + savedMonths.length + (savedMonths.length ? ' (' + escapeHtml(savedMonths.join(', ')) + ')' : '') + '</p>'
       + '      <p><strong>Cấu hình ca:</strong> ' + stats.activeSlots.length + ' ca/ngày · ' + stats.totalScheduledHours.toFixed(1) + ' giờ</p>'
       + '    </div>'
@@ -1989,6 +1992,7 @@
     renderMemberSummaryCard(ctx, summaryStats);
     renderSlotComparison(ctx, summaryStats);
     renderFairnessTable(ctx, summaryStats);
+    renderTasksPanel(ctx);
     renderPersonnelPanel(ctx, stats);
     renderAbsencesPanel(ctx);
     renderSettingsPanel(ctx);
@@ -2852,6 +2856,567 @@
     openModal('Lịch gác theo ngày', html);
   }
 
+  /* ===================== TAB 3: TASKS PANEL & MODALS ===================== */
+
+  function renderTasksPanel(ctx) {
+    var container = document.getElementById('tasks-panel-content');
+    if (!container || !Tasks) return;
+
+    var state = ctx.state;
+    var uiState = ctx.uiState || {};
+    var todayISO = Tasks.getTodayISO();
+    var targetDate = uiState.tasksDate || todayISO;
+    if (!State.parseDateISO(targetDate)) targetDate = todayISO;
+
+    var parsedDate = State.parseDateISO(targetDate);
+    var wLabel = parsedDate ? State.getWeekdayLabel(parsedDate.year, parsedDate.month, parsedDate.day) : '';
+    var isToday = targetDate === todayISO;
+
+    var activeCatalogCount = (state.taskCatalog || []).filter(function (t) { return t && !t.archived; }).length;
+    var dailyItems = Tasks.getAssignmentsForDate(state, targetDate);
+
+    var scope = uiState.tasksScope === 'month' ? 'month' : 'week';
+    var taskFilterKey = uiState.tasksFilterTaskKey || '';
+    var rankFilter = uiState.tasksFilterRank || 'all';
+
+    var summary = Tasks.computeTaskSummary({
+      state: state,
+      scope: scope,
+      anchorDateStr: targetDate,
+      year: state.currentYear,
+      month: state.currentMonth,
+      taskFilterKey: taskFilterKey,
+      rankFilter: rankFilter
+    });
+
+    var html = '';
+    html += '<div class="panel-toolbar tasks-toolbar">'
+      + '  <div class="toolbar-left">'
+      + '    <button type="button" class="btn btn-primary btn-sm" data-action="tasks-open-assign">' + iconHtml('plus', { size: 15 }) + ' <span>Giao việc</span></button>'
+      + '    <button type="button" class="btn btn-secondary btn-sm" data-action="tasks-open-catalog">' + iconHtml('list', { size: 15 }) + ' <span>Đầu mục (' + activeCatalogCount + ')</span></button>'
+      + '  </div>'
+      + '  <div class="toolbar-right">'
+      + '    <button type="button" class="btn btn-sm btn-secondary" data-action="tasks-export-csv">' + iconHtml('download', { size: 15 }) + ' <span>Xuất CSV công việc</span></button>'
+      + '  </div>'
+      + '</div>';
+
+    // Card 1: Công việc theo ngày
+    html += '<div class="card">'
+      + '  <div class="card-header">'
+      + '    <div>'
+      + '      <h2 class="card-title">Công việc đã giao theo ngày</h2>'
+      + '      <p class="card-desc">Lưu vết phân công từng ngày để đối chiếu và cắt việc công bằng.</p>'
+      + '    </div>'
+      + '    <div class="tasks-date-nav">'
+      + '      <button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="-1" aria-label="Ngày trước" title="Ngày trước">' + iconHtml('chevronLeft', { size: 16 }) + '</button>'
+      + '      <div class="tasks-date-trigger" title="Bấm để chọn ngày khác">'
+      + '        <span>' + escapeHtml(wLabel + ', ' + State.formatDateVN(targetDate)) + '</span>'
+      + '        ' + iconHtml('calendar', { size: 14 })
+      + '        <input type="date" id="tasks-date-picker" class="tasks-date-native" value="' + escapeHtml(targetDate) + '" aria-label="Chọn ngày xem công việc">'
+      + '      </div>'
+      + '      <button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="1" aria-label="Ngày sau" title="Ngày sau">' + iconHtml('chevronRight', { size: 16 }) + '</button>'
+      + (!isToday
+        ? '<button type="button" class="btn btn-xs btn-outline" data-action="tasks-jump-today">Hôm nay</button>'
+        : '<span class="badge badge-today">Hôm nay</span>')
+      + '    </div>'
+      + '  </div>';
+
+    if (dailyItems.length === 0) {
+      html += '<div class="task-empty-box">'
+        + '  <div>Chưa có công việc nào được giao trong ngày <strong>' + escapeHtml(State.formatDateVN(targetDate)) + '</strong>.</div>'
+        + '  <div style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-action="tasks-open-assign">+ Giao việc ngày này</button></div>'
+        + '</div>';
+    } else {
+      html += '<div class="task-log-list">';
+      for (var d = 0; d < dailyItems.length; d++) {
+        var entry = dailyItems[d];
+        var asg = entry.assignment;
+        var memberBadges = entry.members.map(function (mem) {
+          var rk = getRankInfo(mem.rank);
+          return '<span class="badge ' + rk.badgeClass + '">' + escapeHtml(rk.shortLabel + ' · ' + mem.name) + '</span>';
+        }).join('');
+        html += '<div class="task-log-item">'
+          + '  <div class="task-log-main">'
+          + '    <div class="task-log-title-row">'
+          + '      <span class="task-log-title">' + escapeHtml(asg.taskName) + '</span>'
+          + '      <span class="badge badge-std">' + escapeHtml(entry.scopeInfo.shortLabel) + '</span>'
+          + '    </div>'
+          + (asg.note ? '<div class="task-log-note">' + escapeHtml(asg.note) + '</div>' : '')
+          + '    <div class="task-member-chips">' + (memberBadges || '<span class="day-meta">Chưa có quân nhân</span>') + '</div>'
+          + '  </div>'
+          + '  <div class="task-log-actions">'
+          + '    <button type="button" class="btn btn-xs btn-secondary" data-action="tasks-edit-assignment" data-id="' + escapeHtml(asg.id) + '">Sửa</button>'
+          + '    <button type="button" class="btn btn-xs btn-danger-outline" data-action="tasks-delete-assignment" data-id="' + escapeHtml(asg.id) + '">Xóa</button>'
+          + '  </div>'
+          + '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    // Card 2: Tổng hợp theo Tuần / Tháng
+    html += '<div class="card">'
+      + '  <div class="card-header">'
+      + '    <div>'
+      + '      <h2 class="card-title">Tổng hợp công việc &amp; Mức độ công bằng</h2>'
+      + '      <p class="card-desc">' + escapeHtml(scope === 'week' ? ('Tuần (T2–CN): ' + summary.period.label) : summary.period.label)
+      + ' · Đã giao <strong>' + summary.assignments.length + '</strong> lượt việc.</p>'
+      + '    </div>'
+      + '    <div class="task-summary-controls">'
+      + '      <div class="segmented" role="group" aria-label="Phạm vi tổng hợp công việc">'
+      + '        <button type="button" class="seg-btn' + (scope === 'week' ? ' active' : '') + '" data-action="tasks-scope" data-scope="week" aria-pressed="' + (scope === 'week' ? 'true' : 'false') + '">Theo Tuần</button>'
+      + '        <button type="button" class="seg-btn' + (scope === 'month' ? ' active' : '') + '" data-action="tasks-scope" data-scope="month" aria-pressed="' + (scope === 'month' ? 'true' : 'false') + '">Theo Tháng</button>'
+      + '      </div>'
+      + (scope === 'week'
+        ? ('<div class="task-period-nav">'
+          + '<button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="-7" title="Tuần trước" aria-label="Tuần trước">' + iconHtml('chevronLeft', { size: 15 }) + '</button>'
+          + '<button type="button" class="btn btn-icon btn-sm" data-action="tasks-shift-day" data-delta="7" title="Tuần sau" aria-label="Tuần sau">' + iconHtml('chevronRight', { size: 15 }) + '</button>'
+          + '</div>')
+        : '')
+      + '      <select id="tasks-filter-task" class="control-select" aria-label="Lọc theo đầu mục công việc">'
+      + '        <option value="">Tất cả công việc</option>';
+
+    for (var to = 0; to < summary.taskOptions.length; to++) {
+      var opt = summary.taskOptions[to];
+      html += '<option value="' + escapeHtml(opt.key) + '"' + (taskFilterKey === opt.key ? ' selected' : '') + '>' + escapeHtml(opt.name) + '</option>';
+    }
+
+    html += '      </select>'
+      + '      <select id="tasks-filter-rank" class="control-select" aria-label="Lọc theo đối tượng">'
+      + '        <option value="all"' + (rankFilter === 'all' ? ' selected' : '') + '>Tất cả đối tượng</option>'
+      + '        <option value="soldier"' + (rankFilter === 'soldier' ? ' selected' : '') + '>Chỉ Chiến sĩ</option>'
+      + '        <option value="nco"' + (rankFilter === 'nco' ? ' selected' : '') + '>Chỉ QNCN</option>'
+      + '        <option value="officer"' + (rankFilter === 'officer' ? ' selected' : '') + '>Chỉ Sĩ quan</option>'
+      + '      </select>'
+      + '    </div>'
+      + '  </div>';
+
+    var soldierRows = summary.rows.filter(function (r) { return r.rank === 'soldier'; });
+    var ncoRows = summary.rows.filter(function (r) { return r.rank === 'nco'; });
+    var officerRows = summary.rows.filter(function (r) { return r.rank === 'officer'; });
+
+    var sections = [];
+    if (soldierRows.length > 0) {
+      sections.push({
+        key: 'soldier',
+        title: 'Chiến sĩ (' + soldierRows.length + ' người · TB: ' + summary.groupStats.soldier.avg + ' lượt)',
+        rows: soldierRows
+      });
+    }
+    if (ncoRows.length > 0) {
+      sections.push({
+        key: 'nco',
+        title: 'QNCN (' + ncoRows.length + ' người · TB: ' + summary.groupStats.nco.avg + ' lượt)',
+        rows: ncoRows
+      });
+    }
+    if (officerRows.length > 0) {
+      sections.push({
+        key: 'officer',
+        title: 'Danh mục riêng: Sĩ quan (' + officerRows.length + ' người · Không gợi ý tự động)',
+        rows: officerRows
+      });
+    }
+
+    if (sections.length === 0) {
+      html += '<div class="task-empty-box">Không có quân nhân phù hợp bộ lọc hiện tại.</div>';
+    } else {
+      html += '<div class="table-scroll-wrap"><table>'
+        + '<thead><tr>'
+        + '<th class="sticky-col">Quân nhân</th>'
+        + '<th>ĐT</th>'
+        + '<th>Tổng lượt</th>'
+        + '<th>Chi tiết công việc</th>'
+        + '<th>Gần nhất</th>'
+        + '<th>Trạng thái</th>'
+        + '</tr></thead><tbody>';
+
+      for (var s = 0; s < sections.length; s++) {
+        var sec = sections[s];
+        html += '<tr class="summary-section-header"><td colspan="6">' + escapeHtml(sec.title) + '</td></tr>';
+        for (var r = 0; r < sec.rows.length; r++) {
+          var row = sec.rows[r];
+          var rk = getRankInfo(row.rank);
+          var detailStr = Object.keys(row.byTask).map(function (tName) {
+            return tName + ' (' + row.byTask[tName] + ')';
+          }).join(', ');
+
+          var statusHtml = '';
+          if (row.balanceStatus === 'officer_separate') {
+            statusHtml = '<span class="badge badge-rank-officer">Danh mục SQ</span>';
+          } else if (row.balanceStatus === 'inactive') {
+            statusHtml = '<span class="badge badge-warn">Ngừng gác</span>';
+          } else if (row.balanceStatus === 'priority') {
+            statusHtml = '<span class="badge badge-ok">Ưu tiên cắt</span>';
+          } else if (row.balanceStatus === 'high') {
+            statusHtml = '<span class="badge badge-warn">Nhiều hơn TB</span>';
+          } else {
+            statusHtml = '<span class="badge badge-std">Cân bằng</span>';
+          }
+
+          html += '<tr>'
+            + '<td class="sticky-col"><button type="button" class="task-member-link" data-action="tasks-member-detail" data-member-id="' + escapeHtml(row.id) + '">' + escapeHtml(row.name) + '</button></td>'
+            + '<td><span class="badge ' + rk.badgeClass + '">' + escapeHtml(rk.shortLabel) + '</span></td>'
+            + '<td><strong>' + row.totalCount + '</strong></td>'
+            + '<td class="task-detail-cell">' + (detailStr ? escapeHtml(detailStr) : '<span class="day-meta">Chưa có</span>') + '</td>'
+            + '<td>' + (row.lastDate ? escapeHtml(State.formatDateVN(row.lastDate)) : '<span class="day-meta">&mdash;</span>') + '</td>'
+            + '<td>' + statusHtml + '</td>'
+            + '</tr>';
+        }
+      }
+      html += '</tbody></table></div>';
+    }
+
+    html += '</div>';
+    container.innerHTML = html;
+  }
+
+  function renderTaskSimilarBoxHtml(catalog, inputText, excludeTaskId) {
+    if (!Tasks) return '';
+    var text = String(inputText || '').trim();
+    if (!text) return '';
+    var res = Tasks.findSimilarTasks(catalog, text, excludeTaskId || null);
+    if (res.exact) {
+      var archivedNote = res.exact.archived ? ' (đang ẩn — sẽ tự động khôi phục)' : '';
+      return '<div class="task-similar-alert">'
+        + '<div><strong>Đã có đầu mục trùng:</strong> "' + escapeHtml(res.exact.name) + '"' + escapeHtml(archivedNote) + '. Khi lưu sẽ gộp vào đầu mục này.</div>'
+        + '</div>';
+    }
+    if (res.similar && res.similar.length > 0) {
+      var btns = res.similar.map(function (item) {
+        return '<button type="button" class="btn btn-xs btn-secondary" data-action="assign-use-similar" data-task-name="' + escapeHtml(item.task.name) + '">'
+          + 'Chọn "' + escapeHtml(item.task.name) + '"'
+          + '</button>';
+      }).join('');
+      return '<div class="task-similar-alert">'
+        + '<div><strong>Có đầu mục tương tự:</strong> Bấm chọn nếu cùng công việc, hoặc tiếp tục lưu để tạo đầu mục mới.</div>'
+        + '<div class="task-similar-actions">' + btns + '</div>'
+        + '</div>';
+    }
+    return '';
+  }
+
+  function renderTaskCandidatesHtml(state, params) {
+    if (!Tasks) return '';
+    var dateStr = params.dateStr || Tasks.getTodayISO();
+    var timeSlotScope = params.timeSlotScope || 'all_day';
+    var taskName = params.taskName || '';
+    var taskId = params.taskId || '';
+    var excludeAssignmentId = params.excludeAssignmentId || '';
+    var selectedIds = Array.isArray(params.selectedMemberIds) ? params.selectedMemberIds : [];
+    var selectedMap = {};
+    for (var s = 0; s < selectedIds.length; s++) selectedMap[selectedIds[s]] = true;
+
+    var rec = Tasks.suggestTaskAssignees({
+      state: state,
+      dateStr: dateStr,
+      taskId: taskId,
+      taskName: taskName,
+      timeSlotScope: timeSlotScope,
+      excludeAssignmentId: excludeAssignmentId
+    });
+
+    function buildRow(cand, isBusy, extraBadgeHtml) {
+      var rk = getRankInfo(cand.rank);
+      var checkedAttr = selectedMap[cand.id] ? ' checked' : '';
+      var rowCls = 'task-candidate-row' + (isBusy ? ' is-busy' : '');
+      var rightContent = extraBadgeHtml || ('<span class="task-candidate-reason">' + escapeHtml(cand.reasonText) + '</span>');
+
+      return '<label class="' + rowCls + '">'
+        + '  <span class="task-candidate-left">'
+        + '    <input type="checkbox" name="assign-member-ids" value="' + escapeHtml(cand.id) + '"' + checkedAttr + '>'
+        + '    <span class="task-candidate-name">' + escapeHtml(cand.name) + '</span>'
+        + '    <span class="badge ' + rk.badgeClass + '">' + escapeHtml(rk.shortLabel) + '</span>'
+        + '  </span>'
+        + rightContent
+        + '</label>';
+    }
+
+    var html = '<div class="task-tier-list">';
+
+    // 1. Recommended (Soldiers -> NCOs)
+    html += '<div class="task-tier-box tier-recommended">'
+      + '  <div class="task-tier-header">'
+      + '    <span style="color:var(--success)">1. Đề xuất ưu tiên (Chiến sĩ &rarr; QNCN, chưa cắt lên đầu)</span>'
+      + '    <span class="day-meta">' + rec.recommended.length + ' người sẵn sàng</span>'
+      + '  </div>';
+    if (rec.recommended.length === 0) {
+      html += '<div class="day-meta">Hiện không có Chiến sĩ / QNCN nào rảnh hoàn toàn trong khung giờ này.</div>';
+    } else {
+      html += '<div class="task-candidate-items">';
+      for (var i = 0; i < rec.recommended.length; i++) {
+        var rCand = rec.recommended[i];
+        var topBadge = i === 0 ? '<span class="badge badge-ok" style="margin-right:4px">Ưu tiên #1</span>' : '';
+        var reasonHtml = '<span class="task-candidate-reason">' + topBadge + escapeHtml(rCand.reasonText) + '</span>';
+        html += buildRow(rCand, false, reasonHtml);
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+
+    // 2. Busy (Guard conflict / Leave / Duty / Inactive)
+    var busyHasSelected = rec.busy.some(function (c) { return selectedMap[c.id]; });
+    html += '<details class="task-tier-box"' + (busyHasSelected ? ' open' : '') + '>'
+      + '  <summary class="task-tier-summary">'
+      + '    <span style="color:var(--danger)">2. Đang bận — Đang gác / Nghỉ phép / Công tác (' + rec.busy.length + ' người)</span>'
+      + '    <span class="day-meta">Mở rộng nếu cần</span>'
+      + '  </summary>';
+    if (rec.busy.length === 0) {
+      html += '<div class="day-meta" style="margin-top:6px">Không có Chiến sĩ / QNCN nào đang bận.</div>';
+    } else {
+      html += '<div class="task-candidate-items">';
+      for (var b = 0; b < rec.busy.length; b++) {
+        var bCand = rec.busy[b];
+        var bBadge = '<span class="badge badge-danger">' + escapeHtml(bCand.availability.label) + '</span>';
+        html += buildRow(bCand, true, bBadge);
+      }
+      html += '</div>';
+    }
+    html += '</details>';
+
+    // 3. Officers (Separate section at bottom, never recommended)
+    var officerHasSelected = rec.officers.some(function (c) { return selectedMap[c.id]; });
+    html += '<details class="task-tier-box tier-officers"' + (officerHasSelected ? ' open' : '') + '>'
+      + '  <summary class="task-tier-summary">'
+      + '    <span>3. Sĩ quan — Danh mục riêng (' + rec.officers.length + ' người · Không gợi ý tự động)</span>'
+      + '    <span class="day-meta">Vẫn cho phép giao việc</span>'
+      + '  </summary>';
+    if (rec.officers.length === 0) {
+      html += '<div class="day-meta" style="margin-top:6px">Không có Sĩ quan trong danh sách.</div>';
+    } else {
+      html += '<div class="task-candidate-items">';
+      for (var o = 0; o < rec.officers.length; o++) {
+        var oCand = rec.officers[o];
+        var oBadge = oCand.availability.available
+          ? '<span class="task-candidate-reason">' + escapeHtml(oCand.reasonText) + '</span>'
+          : '<span class="badge badge-warn">' + escapeHtml(oCand.availability.label) + '</span>';
+        html += buildRow(oCand, !oCand.availability.available, oBadge);
+      }
+      html += '</div>';
+    }
+    html += '</details>';
+
+    html += '</div>';
+    return html;
+  }
+
+  function openAssignTaskModal(ctx, opts) {
+    if (!Tasks) return;
+    var state = ctx.state;
+    var options = opts || {};
+    var editItem = null;
+    if (options.assignmentId) {
+      var list = state.taskAssignments || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === options.assignmentId) {
+          editItem = list[i];
+          break;
+        }
+      }
+    }
+
+    var todayISO = Tasks.getTodayISO();
+    var dateStr = editItem ? editItem.date : (options.dateStr || todayISO);
+    var scopeId = editItem ? editItem.timeSlotScope : (options.timeSlotScope || 'all_day');
+    var taskName = editItem ? editItem.taskName : (options.taskName || '');
+    var taskId = editItem ? editItem.taskId : '';
+    var selectedMemberIds = editItem ? (editItem.memberIds || []) : [];
+    var note = editItem ? (editItem.note || '') : '';
+
+    var activeCatalog = (state.taskCatalog || []).filter(function (t) { return t && !t.archived; });
+    var scopeOptsHtml = '';
+    for (var sc = 0; sc < Tasks.TASK_TIME_SCOPE_ORDER.length; sc++) {
+      var sid = Tasks.TASK_TIME_SCOPE_ORDER[sc];
+      var sObj = Tasks.TASK_TIME_SCOPES[sid];
+      if (sid === 'now' && dateStr !== todayISO) continue;
+      scopeOptsHtml += '<option value="' + escapeHtml(sid) + '"' + (scopeId === sid ? ' selected' : '') + '>' + escapeHtml(sObj.label) + '</option>';
+    }
+
+    var chipsHtml = '';
+    if (activeCatalog.length > 0) {
+      chipsHtml = '<div id="assign-task-catalog-chips" class="task-catalog-chips">';
+      for (var c = 0; c < activeCatalog.length; c++) {
+        var cat = activeCatalog[c];
+        var isMatch = Tasks.normalizeVietnameseText(cat.name) === Tasks.normalizeVietnameseText(taskName);
+        chipsHtml += '<button type="button" class="task-chip-btn' + (isMatch ? ' is-active' : '') + '" data-action="assign-pick-task" data-task-name="' + escapeHtml(cat.name) + '">' + escapeHtml(cat.name) + '</button>';
+      }
+      chipsHtml += '</div>';
+    } else {
+      chipsHtml = '<div class="day-meta" style="margin-top:4px">Chưa có đầu mục sẵn — nhập tên công việc bên trên (VD: Tưới cây, Quét dọn...) để tự động lưu vào danh mục.</div>';
+    }
+
+    var html = '<form id="form-assign-task" class="stack-form" data-edit-id="' + escapeHtml(editItem ? editItem.id : '') + '">'
+      + '  <div class="form-row-2">'
+      + '    <div class="form-field">'
+      + '      <label for="assign-task-date">Ngày thực hiện *</label>'
+      + '      <input type="date" id="assign-task-date" value="' + escapeHtml(dateStr) + '" required>'
+      + '    </div>'
+      + '    <div class="form-field">'
+      + '      <label for="assign-task-time-scope">Đối chiếu lịch gác</label>'
+      + '      <select id="assign-task-time-scope">' + scopeOptsHtml + '</select>'
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="form-field">'
+      + '    <label for="assign-task-name">Công việc (chọn có sẵn hoặc nhập mới) *</label>'
+      + '    <input type="text" id="assign-task-name" value="' + escapeHtml(taskName) + '" placeholder="VD: Tưới cây, Quét dọn sân đơn vị..." required aria-describedby="err-assign-task-name">'
+      + '    <span id="err-assign-task-name" class="field-error" role="alert"></span>'
+      + '    <div id="assign-task-similar-box">' + renderTaskSimilarBoxHtml(state.taskCatalog, taskName, null) + '</div>'
+      + chipsHtml
+      + '  </div>'
+      + '  <div class="form-field">'
+      + '    <label>Chọn quân nhân đảm nhiệm *</label>'
+      + '    <span id="err-assign-members" class="field-error" role="alert"></span>'
+      + '    <div id="assign-task-candidates">'
+      + renderTaskCandidatesHtml(state, {
+        dateStr: dateStr,
+        taskId: taskId,
+        taskName: taskName,
+        timeSlotScope: scopeId,
+        excludeAssignmentId: editItem ? editItem.id : '',
+        selectedMemberIds: selectedMemberIds
+      })
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="form-field">'
+      + '    <label for="assign-task-note">Ghi chú (tùy chọn)</label>'
+      + '    <input type="text" id="assign-task-note" value="' + escapeHtml(note) + '" placeholder="VD: Khu vực vườn rau, trước 17h...">'
+      + '  </div>'
+      + '  <div class="toolbar-right" style="margin-top:4px">'
+      + '    <button type="button" class="btn btn-secondary" data-action="modal-close">Hủy</button>'
+      + '    <button type="submit" class="btn btn-primary">' + (editItem ? 'Cập nhật giao việc' : 'Lưu giao việc') + '</button>'
+      + '  </div>'
+      + '</form>';
+
+    openModal(editItem ? 'Cập nhật phân công công việc' : 'Giao công việc mới', html);
+  }
+
+  function openTaskCatalogModal(ctx) {
+    var state = ctx.state;
+    var catalog = Array.isArray(state.taskCatalog) ? state.taskCatalog : [];
+    var assignments = Array.isArray(state.taskAssignments) ? state.taskAssignments : [];
+
+    var countByTaskId = {};
+    for (var i = 0; i < assignments.length; i++) {
+      var tid = assignments[i].taskId;
+      if (tid) countByTaskId[tid] = (countByTaskId[tid] || 0) + 1;
+    }
+
+    var listHtml = '';
+    if (catalog.length === 0) {
+      listHtml = '<div class="task-empty-box" style="margin-top:10px">Chưa có đầu mục nào. Hãy thêm đầu mục đầu tiên ở biểu mẫu trên.</div>';
+    } else {
+      listHtml = '<div class="task-catalog-manage-list">';
+      for (var j = 0; j < catalog.length; j++) {
+        var t = catalog[j];
+        var usedCount = countByTaskId[t.id] || 0;
+        listHtml += '<div class="task-catalog-manage-row">'
+          + '  <div style="min-width:0;flex:1">'
+          + '    <div><strong>' + escapeHtml(t.name) + '</strong>'
+          + (t.archived ? ' <span class="badge badge-warn">Đã ẩn</span>' : '')
+          + ' <span class="badge badge-std">' + usedCount + ' lượt</span></div>'
+          + (t.note ? '<div class="day-meta">' + escapeHtml(t.note) + '</div>' : '')
+          + '  </div>'
+          + '  <div class="task-log-actions">'
+          + '    <button type="button" class="btn btn-xs btn-secondary" data-action="catalog-rename-task" data-id="' + escapeHtml(t.id) + '">Đổi tên</button>'
+          + '    <button type="button" class="btn btn-xs btn-outline" data-action="catalog-toggle-archive" data-id="' + escapeHtml(t.id) + '">' + (t.archived ? 'Khôi phục' : 'Ẩn') + '</button>'
+          + '    <button type="button" class="btn btn-xs btn-danger-outline" data-action="catalog-delete-task" data-id="' + escapeHtml(t.id) + '">Xóa</button>'
+          + '  </div>'
+          + '</div>';
+      }
+      listHtml += '</div>';
+    }
+
+    var html = '<form id="form-add-catalog-task" class="stack-form">'
+      + '  <div class="form-row-2">'
+      + '    <div class="form-field">'
+      + '      <label for="catalog-new-name">Tên đầu mục công việc *</label>'
+      + '      <input type="text" id="catalog-new-name" placeholder="VD: Tưới cây, Quét dọn..." required aria-describedby="err-catalog-new-name">'
+      + '      <span id="err-catalog-new-name" class="field-error" role="alert"></span>'
+      + '    </div>'
+      + '    <div class="form-field">'
+      + '      <label for="catalog-new-note">Ghi chú mặc định</label>'
+      + '      <input type="text" id="catalog-new-note" placeholder="VD: Sáng & chiều">'
+      + '    </div>'
+      + '  </div>'
+      + '  <div id="catalog-similar-box"></div>'
+      + '  <div class="toolbar-right">'
+      + '    <button type="submit" class="btn btn-primary btn-sm">+ Thêm đầu mục</button>'
+      + '  </div>'
+      + '</form>'
+      + listHtml;
+
+    openModal('Quản lý đầu mục công việc', html);
+  }
+
+  function openMemberTasksModal(ctx, memberId) {
+    if (!Tasks) return;
+    var state = ctx.state;
+    var uiState = ctx.uiState || {};
+    var member = null;
+    for (var i = 0; i < state.personnel.length; i++) {
+      if (state.personnel[i].id === memberId) {
+        member = state.personnel[i];
+        break;
+      }
+    }
+    if (!member) return;
+
+    var scope = uiState.tasksScope === 'month' ? 'month' : 'week';
+    var anchorDateStr = uiState.tasksDate || Tasks.getTodayISO();
+    var summary = Tasks.computeTaskSummary({
+      state: state,
+      scope: scope,
+      anchorDateStr: anchorDateStr,
+      year: state.currentYear,
+      month: state.currentMonth,
+      taskFilterKey: uiState.tasksFilterTaskKey || '',
+      rankFilter: 'all'
+    });
+
+    var row = null;
+    for (var r = 0; r < summary.rows.length; r++) {
+      if (summary.rows[r].id === memberId) {
+        row = summary.rows[r];
+        break;
+      }
+    }
+    var assignments = row ? row.assignments : [];
+    var rk = getRankInfo(member.rank);
+
+    var html = '<div class="modal-summary-head">'
+      + '  <div class="modal-person-title">'
+      + '    <strong>' + escapeHtml(member.name) + '</strong>'
+      + '    <span class="badge ' + rk.badgeClass + '">' + escapeHtml(rk.shortLabel) + '</span>'
+      + '  </div>'
+      + '  <p class="day-meta" style="margin:4px 0 0">Kỳ thống kê: <strong>' + escapeHtml(summary.period.label) + '</strong> · Tổng: <strong>' + assignments.length + ' lượt</strong></p>'
+      + '</div>';
+
+    if (assignments.length === 0) {
+      html += '<div class="task-empty-box" style="margin-top:10px">Chưa có công việc nào trong kỳ này.</div>';
+    } else {
+      html += '<div class="task-log-list" style="margin-top:10px">';
+      for (var j = 0; j < assignments.length; j++) {
+        var asg = assignments[j];
+        var parsed = State.parseDateISO(asg.date);
+        var wl = parsed ? State.getWeekdayLabel(parsed.year, parsed.month, parsed.day) : '';
+        var scInfo = Tasks.getScopeInfo(asg.timeSlotScope, state);
+        html += '<div class="task-log-item">'
+          + '  <div class="task-log-main">'
+          + '    <div class="task-log-title-row">'
+          + '      <span class="task-log-title">' + escapeHtml(asg.taskName) + '</span>'
+          + '      <span class="badge badge-std">' + escapeHtml(wl + ', ' + State.formatDateVN(asg.date)) + '</span>'
+          + '      <span class="badge badge-even">' + escapeHtml(scInfo.shortLabel) + '</span>'
+          + '    </div>'
+          + (asg.note ? '<div class="task-log-note">' + escapeHtml(asg.note) + '</div>' : '')
+          + '  </div>'
+          + '</div>';
+      }
+      html += '</div>';
+    }
+
+    openModal('Chi tiết công việc cá nhân', html);
+  }
+
   return {
     escapeHtml: escapeHtml,
     showToast: showToast,
@@ -2873,6 +3438,12 @@
     openSlotDetailModal: openSlotDetailModal,
     openDuplicateNameModal: openDuplicateNameModal,
     openPersonnelImportPreviewModal: openPersonnelImportPreviewModal,
-    openSyncConflictModal: openSyncConflictModal
+    openSyncConflictModal: openSyncConflictModal,
+    renderTasksPanel: renderTasksPanel,
+    renderTaskSimilarBoxHtml: renderTaskSimilarBoxHtml,
+    renderTaskCandidatesHtml: renderTaskCandidatesHtml,
+    openAssignTaskModal: openAssignTaskModal,
+    openTaskCatalogModal: openTaskCatalogModal,
+    openMemberTasksModal: openMemberTasksModal
   };
 });

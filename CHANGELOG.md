@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.1.0] - 2026-12-17
+
+### Bổ sung Menu 3 "Công việc" (Phân công, Gợi ý thông minh, Tổng hợp Tuần/Tháng) & Thanh điều hướng Mobile 5 tab gọn
+- **Menu thứ 3 `3. Công việc` (`js/tasks.js`, `js/state.js`, `js/personnel.js`, `js/export.js`, `js/ui.js`, `js/app.js`, `index.html`, `css/styles.css`):**
+  - **Quản lý đầu mục công việc tự thêm (`taskCatalog`) & Phát hiện trùng/tương tự:** Hỗ trợ thêm mới ngay khi giao việc hoặc qua hộp thoại **Đầu mục**; tự động chuẩn hóa tiếng Việt (bỏ dấu, kiểm tra chuỗi con, độ trùng từ khóa Jaccard và Levenshtein) để gợi ý đầu mục có sẵn khi tên bị trùng hoặc gần giống.
+  - **Nhật ký giao việc theo ngày (`taskAssignments`):** Lưu vết công việc đã giao theo từng ngày (hỗ trợ chọn 1 hoặc nhiều quân nhân/lượt, sửa/xóa kèm Undo/Redo, bảo toàn khi sao lưu JSON/đồng bộ Google Drive và tự dọn khi Hard Delete quân nhân).
+  - **Gợi ý người đảm nhiệm thông minh 3 tầng:**
+    1. *Đề xuất ưu tiên:* Tự động tránh người đang gác (đối chiếu theo khung giờ *Sáng/Trưa/Chiều/Tối/Hiện tại* kể cả ca qua đêm từ ngày D-1, hoặc chế độ *Cả ngày*), người đang *Nghỉ phép*, *Công tác* hoặc *Ngừng gác*; ưu tiên người chưa được cắt trong ngày/tuần, ít làm công việc đó/tháng nhất và ưu tiên **Chiến sĩ (`soldier`) hơn QNCN (`nco`)**.
+    2. *Đang bận:* Liệt kê riêng kèm lý do (`Đang gác Ca X`, `Nghỉ phép`, `Công tác`) nhưng vẫn cho chọn thủ công nếu cần đột xuất.
+    3. *Sĩ quan (`officer`):* Tách thành danh mục riêng ở dưới cùng (không gợi ý tự động, vẫn cho phép chọn giao việc và thống kê đầy đủ).
+  - **Tổng hợp Tuần (T2–CN) / Tháng & Xuất CSV:** Thống kê số lượt theo từng quân nhân, chi tiết từng đầu mục, ngày gần nhất, trạng thái cân bằng theo đối tượng (nhấn vào tên để xem lịch sử cá nhân) và nút **Xuất CSV công việc** chuẩn UTF-8 BOM.
+- **Thanh điều hướng Mobile 5 tab tối ưu (`index.html`, `css/styles.css`):**
+  - Cập nhật thứ tự 5 tab: `1. Lịch gác`, `2. Tổng hợp`, `3. Công việc`, `4. Quản lý`, `5. Thông tin`.
+  - Trên Mobile/Portrait: bỏ số thứ tự để tiết kiệm diện tích; chỉ tab đang **Active** hiển thị tên đầy đủ, các tab khác thu gọn thành viết tắt **`LG` / `TH` / `CV` / `QL` / `TT`** kèm icon ở trên.
+- **PWA, Tài liệu & Kiểm thử (`sw.js`, `README.md`, `GEMINI.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, `tests/verify.js`):** Precache `js/tasks.js`, nâng `CACHE_NAME` lên `lich-gac-dpne03-v2.1.0` và mở rộng `tests/verify.js` lên **59/59 PASS**.
+
 ## [2.0.1] - 2026-12-11
 
 ### Bản nháp Tạo lịch (Approve/Reject), Mở khóa nhanh & Modal Xem theo ngày 4 cột + Swipe
