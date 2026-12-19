@@ -114,6 +114,16 @@
     if (kpiEl) {
       kpiEl.classList.toggle('hidden', tabId === 'tasks' || tabId === 'personnel' || tabId === 'about');
     }
+    if (UI && typeof UI.renderTabIfDirty === 'function') {
+      var updatedStats = UI.renderTabIfDirty(getCtx(), tabId);
+      if (updatedStats) currentStats = updatedStats;
+    }
+    if (tabId === 'about' && Sync && Sync.isEnvironmentSupported() && navigator.onLine) {
+      var host = typeof location !== 'undefined' ? location.hostname : '';
+      if (host !== 'localhost' && host !== '127.0.0.1') {
+        Sync.warmupWorker(false);
+      }
+    }
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
@@ -275,17 +285,10 @@
   function scheduleScrollToToday(smooth) {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          scrollScheduleToToday(smooth);
-        });
+        scrollScheduleToToday(smooth);
       });
     } else {
       scrollScheduleToToday(smooth);
-    }
-    if (!smooth) {
-      setTimeout(function () {
-        scrollScheduleToToday(false);
-      }, 180);
     }
   }
 
@@ -1615,6 +1618,9 @@
           return;
         }
         if (act === 'about-print') {
+          if (UI && typeof UI.renderTabIfDirty === 'function') {
+            UI.renderTabIfDirty(getCtx(), 'schedule');
+          }
           window.print();
           return;
         }
@@ -2664,6 +2670,12 @@
         handleRedo();
       }
     });
+
+    window.addEventListener('beforeprint', function () {
+      if (UI && typeof UI.renderTabIfDirty === 'function') {
+        UI.renderTabIfDirty(getCtx(), 'schedule');
+      }
+    });
   }
 
   function init() {
@@ -2678,11 +2690,6 @@
     switchTab(uiState.activeTab);
     refreshUI();
     scheduleScrollToToday(false);
-    window.addEventListener('load', function () {
-      if (uiState.activeTab === 'schedule') {
-        scheduleScrollToToday(false);
-      }
-    }, { once: true });
 
     if (PWA) {
       PWA.init();
@@ -2690,7 +2697,7 @@
 
     if (Sync && Sync.isEnvironmentSupported()) {
       var runAutoSyncTick = function () {
-        if (!navigator.onLine) return Promise.resolve();
+        if (!navigator.onLine || !Sync.isConnected()) return Promise.resolve();
         return Sync.runBackgroundAutoSync(
           function () { return appState; },
           function (pulledState) {
@@ -2705,18 +2712,35 @@
       };
 
       var bootstrapOnlineServices = function (forceWarmup) {
-        if (!navigator.onLine) return;
+        if (!navigator.onLine || !Sync.isConnected()) return;
         Sync.warmupWorker(Boolean(forceWarmup)).then(function () {
           return runAutoSyncTick();
         });
       };
 
-      // Chạy ngay khi khởi động app
-      bootstrapOnlineServices(true);
+      // Chỉ chạy warmup & auto-sync nền sau khi trang tải xong + người dùng đã kết nối Google Drive
+      var scheduleStartupSync = function () {
+        if (!Sync.isConnected()) return;
+        var run = function () {
+          bootstrapOnlineServices(false);
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(run, { timeout: 2500 });
+        } else {
+          setTimeout(run, 1500);
+        }
+      };
+      if (document.readyState === 'complete') {
+        scheduleStartupSync();
+      } else {
+        window.addEventListener('load', scheduleStartupSync, { once: true });
+      }
 
       // Khi có mạng trở lại
       window.addEventListener('online', function () {
-        bootstrapOnlineServices(true);
+        if (Sync.isConnected()) {
+          bootstrapOnlineServices(true);
+        }
         if (uiState.activeTab === 'about') refreshUI();
       });
 
@@ -2726,14 +2750,14 @@
 
       // Khi người dùng quay lại tab / mở lại PWA
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') {
+        if (document.visibilityState === 'visible' && Sync.isConnected()) {
           bootstrapOnlineServices(false);
         }
       });
 
       // Kiểm tra định kỳ mỗi 15 phút nếu mở app liên tục (chỉ sync thực tế khi đã đủ >= 1 giờ)
       setInterval(function () {
-        if (document.visibilityState === 'visible' && navigator.onLine) {
+        if (document.visibilityState === 'visible' && navigator.onLine && Sync.isConnected()) {
           runAutoSyncTick();
         }
       }, 15 * 60 * 1000);

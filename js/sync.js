@@ -473,6 +473,10 @@
     if (!WORKER_URL || !isEnvironmentSupported() || !isOnline()) {
       return Promise.resolve(runtime.workerHealth);
     }
+    var host = typeof location !== 'undefined' ? location.hostname : '';
+    if (!force && (host === 'localhost' || host === '127.0.0.1')) {
+      return Promise.resolve(runtime.workerHealth);
+    }
     var now = Date.now();
     if (!force && runtime.workerHealth.ok && (now - runtime.lastWorkerWarmupAt) < WORKER_WARMUP_TTL_MS) {
       return Promise.resolve(runtime.workerHealth);

@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.2.0] - 2026-12-19
+
+### Tối ưu Lighthouse Performance, CLS, Lazy Tab Rendering, SEO `100`, WCAG AA Dark Mode & PWA
+- **Khắc phục tự reload lần đầu & tối ưu PWA/SW (`js/pwa.js`, `sw.js`, `manifest.json`):**
+  - Lưu `hadController` trước khi đăng ký Service Worker để chỉ reload trong `controllerchange` khi nâng cấp từ bản SW cũ (xóa hoàn toàn ~`3.27s` redirect/reload khi truy cập lần đầu trên Mobile).
+  - Trì hoãn đăng ký SW đến sau `window.load`/idle, bỏ `{ cache: 'reload' }` khi precache, xử lý lỗi độc lập từng URL, giữ **Network-First** cho HTML navigate và chuyển tài nguyên tĩnh sang **Stale-While-Revalidate**.
+  - Tách riêng các entry icon `"purpose": "any"` và `"purpose": "maskable"` cho `192×192` và `512×512` trong `manifest.json`; dùng `./assets/icon.svg` kèm `width`/`height`/`decoding="async"` cho banner cài đặt.
+- **Khử CLS & tối ưu tải trang (`index.html`, `css/styles.css`):**
+  - Thêm 4 thẻ KPI giữ chỗ chống dịch chuyển bố cục, khóa `min-height` `.kpi-strip` & `min-width` `#select-month`/`#select-year`, chuyển `.pwa-install-banner` sang nổi cố định phía dưới (giảm CLS từ `0.333` xuống `0.05` trên Mobile / `0.245` xuống `0.05` trên Desktop).
+  - Thêm `defer` cho cả 14 `<script>`, thêm `<meta name="mobile-web-app-capable" content="yes">`, đổi brand logo sang `./assets/icon.svg` (`38×38`), thêm `.delta-zero` và xóa 8 class CSS không còn dùng.
+- **Lazy Tab Rendering & trì hoãn Sync nền (`js/ui.js`, `js/app.js`, `js/sync.js`):**
+  - Chỉ kết xuất DOM của tab đang mở (`renderTab` + `renderTabIfDirty` + `dirtyTabs`), bỏ 2 lần gọi thừa `renderAddMemberSlotsPicker`, gắn `loading="lazy"`/`width`/`height` cho ảnh Tab 5 và đảm bảo luôn hydrate tab `schedule` trước khi in (`about-print` + `beforeprint`) — giảm DOM khởi tạo từ `4,912` xuống `2,449` (-50%) và số requests từ `50` xuống `25` (-50%).
+  - Đơn giản hóa `scheduleScrollToToday`, trì hoãn `bootstrapOnlineServices` sau `window.load` và chỉ chạy khi `Sync.isConnected()`, đồng thời bỏ ping `/health` nền tự động trên `localhost`/`127.0.0.1` (sạch `0` lỗi console CORS).
+- **SEO `100` & Accessibility WCAG 2.2 AA / tương phản Dark Mode (`index.html`, `js/ui.js`, `css/styles.css`):**
+  - Sửa `link-text` mô tả GitHub (SEO đạt `100`), hoàn thiện ARIA Tabs (`id`, `aria-controls`, `role="tabpanel"`, `aria-labelledby`), thêm `scope="col"` cho các bảng chính, chuẩn hóa heading `h2`/`h3` trong modal/settings, đồng bộ `aria-label` các ô ca trực và nâng tương phản Dark Mode đạt chuẩn WCAG AA `≥ 4.5:1`.
+- **PWA (`sw.js`):** Nâng `CACHE_NAME` lên `lich-gac-dpne03-v2.2.0`.
+
 ## [2.1.1] - 2026-12-17
 
 ### Tối ưu giao diện Mobile Menu 3 "Công việc", sửa lỗi checkbox Modal & ẩn Tạo lịch/Cân đối ngoài Menu 1

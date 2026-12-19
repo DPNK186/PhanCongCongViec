@@ -1,10 +1,15 @@
-# Lịch Gác (v2.1.1 · ĐPNE03)
+# Lịch Gác (v2.2.0 · ĐPNE03)
 
 Ứng dụng web đơn trang (SPA / PWA) chạy 100% ngoại tuyến trên trình duyệt và GitHub Pages, không cần máy chủ backend. Dữ liệu lưu trong `LocalStorage`, sao lưu tự động sang `IndexedDB`, đồng bộ đa thiết bị qua **Google Drive (`appDataFolder`) mã hóa đầu-cuối Web Crypto**, và xuất/nhập được qua JSON hoặc CSV cho từng phân hệ.
 
 ---
 
-## 1. Tính năng nổi bật (v2.1.1)
+## 1. Tính năng nổi bật (v2.2.0)
+
+- **Tối ưu hiệu năng, CLS, SEO `100` & PWA (v2.2.0):**
+  - **Khắc phục tự reload lần đầu & tối ưu Service Worker (`js/pwa.js`, `sw.js`, `manifest.json`):** Chỉ reload trong `controllerchange` khi nâng cấp từ bản SW cũ (`hadController`), trì hoãn đăng ký SW sau `window.load`/idle, chuyển tài nguyên tĩnh sang **Stale-While-Revalidate** (HTML navigate giữ **Network-First**) và tách riêng icon manifest `any` / `maskable`.
+  - **Khử CLS & Lazy Tab Rendering (`index.html`, `css/styles.css`, `js/ui.js`, `js/app.js`, `js/sync.js`):** Bổ sung khung KPI giữ chỗ, khóa `min-height`/`min-width`, chuyển banner cài đặt sang nổi không đẩy layout, thêm `defer` cho 14 `<script>`, chỉ render DOM của tab đang mở (giảm ~50% DOM khởi tạo & số requests) và trì hoãn warmup Google Drive Sync nền.
+  - **SEO `100` & Accessibility WCAG 2.2 AA (`index.html`, `js/ui.js`, `css/styles.css`):** Sửa link-text mô tả GitHub, nâng độ tương phản Dark Mode ≥ `4.5:1`, hoàn thiện ARIA Tabs (`aria-controls`, `role="tabpanel"`), `scope="col"` cho bảng chính và chuẩn hóa cấp heading `h2`/`h3` trong modal/settings.
 
 - **Menu `3. Công việc` — Phân công thông minh & Theo dõi công bằng Tuần/Tháng (v2.1.0):**
   - **Đầu mục công việc linh hoạt:** Người dùng tự thêm đầu mục (*Tưới cây*, *Quét dọn*...) ngay khi giao việc hoặc trong trình quản lý đầu mục; tự động gợi ý khi tên nhập bị **trùng hoặc gần giống** tiếng Việt (có/không dấu).

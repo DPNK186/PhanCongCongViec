@@ -31,6 +31,8 @@
   'use strict';
 
   var lastFocusedElement = null;
+  var dirtyTabs = { schedule: true, fairness: true, tasks: true, personnel: true, about: true };
+  var lastRenderedStats = null;
 
   function iconHtml(name, opts) {
     return Icons && typeof Icons.svg === 'function' ? Icons.svg(name, opts) : '';
@@ -325,7 +327,7 @@
     if (!el) return;
 
     var tab = ctx.uiState && ctx.uiState.activeTab;
-    el.classList.toggle('hidden', tab === 'personnel' || tab === 'about');
+    el.classList.toggle('hidden', tab === 'tasks' || tab === 'personnel' || tab === 'about');
 
     var fairClass = stats.fairnessIndex >= 90 ? 'kpi-ok' : (stats.fairnessIndex >= 75 ? 'kpi-warn' : 'kpi-danger');
     var covClass = stats.coveragePercent >= 100 ? 'kpi-ok' : (stats.coveragePercent >= 90 ? 'kpi-warn' : 'kpi-danger');
@@ -530,9 +532,12 @@
         conflictTagHtml = '<span class="cell-conflict-tag ' + (firstCf.severity === 'danger' ? 'is-danger' : 'is-warn') + '">' + escapeHtml(firstCf.shortLabel) + '</span>';
       }
 
-      var cellAria = 'Ngày ' + State.pad2(day) + '/' + State.pad2(stats.month) + ', Ca ' + slot.id + ' (' + slot.label + '): '
-        + (holder ? holder.name : 'Chưa phân công')
-        + (cellAudit.hasConflict ? (' — Cảnh báo: ' + cellAudit.conflicts.map(function (cf) { return cf.label; }).join('; ')) : '');
+      var cellAria = holder
+        ? (holder.name + ' ' + grp.shortLabel
+          + (cellAudit.hasConflict ? (' ' + cellAudit.conflicts[0].shortLabel) : '')
+          + ' — Ngày ' + State.pad2(day) + '/' + State.pad2(stats.month) + ', Ca ' + slot.id + ' (' + slot.label + ')'
+          + (cellAudit.hasConflict ? (' — Cảnh báo: ' + cellAudit.conflicts.map(function (cf) { return cf.label; }).join('; ')) : ''))
+        : ('Chưa phân Bấm để phân — Ngày ' + State.pad2(day) + '/' + State.pad2(stats.month) + ', Ca ' + slot.id + ' (' + slot.label + ')');
       var cellTitleAttr = cellAudit.hasConflict
         ? (' title="' + escapeHtml(cellAudit.conflicts.map(function (cf) { return cf.label; }).join(' | ')) + '"')
         : '';
@@ -549,10 +554,10 @@
       if (holder) {
         td += '<div class="cell-top">'
           + '<span class="cell-name">' + escapeHtml(holder.name) + '</span>'
-          + '<span class="cell-flags">' + flags + '</span>'
+          + '<span class="cell-flags" aria-hidden="true">' + flags + '</span>'
           + '</div>'
           + '<div class="cell-sub">'
-          + '<span class="cell-sub-left">'
+          + '<span class="cell-sub-left" aria-hidden="true">'
           + '<span class="badge ' + grp.badgeClass + '">' + grp.shortLabel + '</span>'
           + conflictTagHtml
           + '</span>'
@@ -562,7 +567,7 @@
         td += '<div class="cell-top">'
           + '<span class="cell-name" style="color:var(--danger)">Chưa phân</span>'
           + '</div>'
-          + '<div class="cell-sub"><span class="day-meta">Bấm để phân</span></div>';
+          + '<div class="cell-sub"><span class="day-meta" aria-hidden="true">Bấm để phân</span></div>';
       }
       td += '</td>';
       return td;
@@ -594,14 +599,14 @@
     var html = '';
     if (isTransposed) {
       html += '<table class="matrix-transposed"><thead><tr>';
-      html += '<th class="sticky-col">Ca trực / Khung giờ</th>';
+      html += '<th scope="col" class="sticky-col">Ca trực / Khung giờ</th>';
       for (var dCol = 1; dCol <= stats.daysInMonth; dCol++) {
         var wCol = State.getWeekdayLabel(stats.year, stats.month, dCol);
         var isWkCol = wCol === 'T7' || wCol === 'CN';
         var isTodayCol = dCol === todayDay;
         var pCol = dCol % 2 === 0 ? 'Chẵn' : 'Lẻ';
         var thCls = 'day-col-header' + (isWkCol ? ' col-weekend' : '') + (isTodayCol ? ' col-today' : '');
-        html += '<th' + (isTodayCol ? ' id="schedule-col-today"' : '') + ' class="' + thCls + '">'
+        html += '<th scope="col"' + (isTodayCol ? ' id="schedule-col-today"' : '') + ' class="' + thCls + '">'
           + '<span class="slot-head-time">' + State.pad2(dCol) + '/' + State.pad2(stats.month)
           + (isTodayCol ? ' <span class="badge badge-today">Nay</span>' : '') + '</span>'
           + '<span class="slot-head-meta">' + wCol + ' · ' + pCol + '</span>'
@@ -631,16 +636,16 @@
       html += '</tr></tbody></table>';
     } else {
       html += '<table><thead><tr>';
-      html += '<th class="sticky-col">Ngày / Thứ</th>';
+      html += '<th scope="col" class="sticky-col">Ngày / Thứ</th>';
       for (var s = 0; s < visibleSlots.length; s++) {
         var sl = visibleSlots[s];
         var famNote = sl.isFamilyRestWindow ? ' · Miễn GĐ' : (sl.isFamilyNextMorningRest ? ' · Miễn GĐ hôm sau' : '');
-        html += '<th class="col-header-' + sl.category + '">'
+        html += '<th scope="col" class="col-header-' + sl.category + '">'
           + '<span class="slot-head-time">Ca ' + sl.id + ': ' + escapeHtml(sl.label) + '</span>'
           + '<span class="slot-head-meta">' + sl.hours.toFixed(1) + 'h · ' + Constants.CATEGORIES[sl.category].shortLabel + famNote + '</span>'
           + '</th>';
       }
-      html += '<th>Vắng mặt / Ngoài lịch gác</th>';
+      html += '<th scope="col">Vắng mặt / Ngoài lịch gác</th>';
       html += '</tr></thead><tbody>';
 
       for (var day = 1; day <= stats.daysInMonth; day++) {
@@ -690,8 +695,6 @@
         conflictBanner.innerHTML = '';
       }
     }
-
-    renderAddMemberSlotsPicker(ctx);
   }
 
   function buildSummarySections(rowsData, groupBy, state) {
@@ -872,12 +875,12 @@
       + '</div>';
 
     html += '<div class="table-scroll-wrap"><table><thead><tr>'
-      + '<th>Khung giờ</th>'
-      + '<th>' + curLabel + ' (Ca / Giờ)</th>'
-      + '<th>Định mức ' + curLabel + '</th>'
-      + '<th>' + prevLabel + ' (Ca / Giờ)</th>'
-      + '<th>So với ' + prevLabel + '</th>'
-      + '<th>Ngày trực trong ' + curLabel + '</th>'
+      + '<th scope="col">Khung giờ</th>'
+      + '<th scope="col">' + curLabel + ' (Ca / Giờ)</th>'
+      + '<th scope="col">Định mức ' + curLabel + '</th>'
+      + '<th scope="col">' + prevLabel + ' (Ca / Giờ)</th>'
+      + '<th scope="col">So với ' + prevLabel + '</th>'
+      + '<th scope="col">Ngày trực trong ' + curLabel + '</th>'
       + '</tr></thead><tbody>';
 
     for (var s = 0; s < stats.activeSlots.length; s++) {
@@ -979,18 +982,18 @@
     var totalCols = activeSlots.length + 5;
 
     var html = '<table><thead><tr>';
-    html += '<th class="sticky-col">Quân nhân</th>';
-    html += '<th>Nhóm</th>';
+    html += '<th scope="col" class="sticky-col">Quân nhân</th>';
+    html += '<th scope="col">Nhóm</th>';
     for (var s = 0; s < activeSlots.length; s++) {
       var sl = activeSlots[s];
-      html += '<th class="col-header-' + sl.category + '">'
+      html += '<th scope="col" class="col-header-' + sl.category + '">'
         + '<span class="slot-head-time">Ca ' + sl.id + '</span>'
         + '<span class="slot-head-meta">' + escapeHtml(sl.shortLabel) + '<br>(' + sl.hours.toFixed(1) + 'h)</span>'
         + '</th>';
     }
-    html += '<th>Tổng ca<br><span class="slot-head-meta">(Thực / ĐM)</span></th>';
-    html += '<th>Tổng giờ<br><span class="slot-head-meta">(Thực / ĐM)</span></th>';
-    html += '<th>Chênh lệch</th>';
+    html += '<th scope="col">Tổng ca<br><span class="slot-head-meta">(Thực / ĐM)</span></th>';
+    html += '<th scope="col">Tổng giờ<br><span class="slot-head-meta">(Thực / ĐM)</span></th>';
+    html += '<th scope="col">Chênh lệch</th>';
     html += '</tr></thead><tbody>';
 
     for (var secIdx = 0; secIdx < sections.length; secIdx++) {
@@ -1120,18 +1123,18 @@
     var sections = buildSummarySections(stats.members, groupBy, ctx.state);
 
     var html = '<table><thead><tr>'
-      + '<th class="sticky-col">Quân nhân</th>'
-      + '<th>Nhóm</th>'
-      + '<th>Ngày khả dụng</th>'
-      + '<th>Phép / Công tác<br><span class="slot-head-meta">(Miễn phạt)</span></th>'
-      + '<th>Ngoài TG gác</th>'
-      + '<th>Định mức ca</th>'
-      + '<th>Thực tế ca</th>'
-      + '<th>Hoàn thành</th>'
-      + '<th>Chênh lệch</th>'
-      + '<th>Cuối tuần<br><span class="slot-head-meta">(T7 / CN)</span></th>'
-      + '<th>Ngày / Chiều-Tối / Đêm</th>'
-      + '<th>Tổng giờ</th>'
+      + '<th scope="col" class="sticky-col">Quân nhân</th>'
+      + '<th scope="col">Nhóm</th>'
+      + '<th scope="col">Ngày khả dụng</th>'
+      + '<th scope="col">Phép / Công tác<br><span class="slot-head-meta">(Miễn phạt)</span></th>'
+      + '<th scope="col">Ngoài TG gác</th>'
+      + '<th scope="col">Định mức ca</th>'
+      + '<th scope="col">Thực tế ca</th>'
+      + '<th scope="col">Hoàn thành</th>'
+      + '<th scope="col">Chênh lệch</th>'
+      + '<th scope="col">Cuối tuần<br><span class="slot-head-meta">(T7 / CN)</span></th>'
+      + '<th scope="col">Ngày / Chiều-Tối / Đêm</th>'
+      + '<th scope="col">Tổng giờ</th>'
       + '</tr></thead><tbody>';
 
     for (var secIdx = 0; secIdx < sections.length; secIdx++) {
@@ -1177,7 +1180,6 @@
 
     html += '</tbody></table>';
     container.innerHTML = html;
-    renderAddMemberSlotsPicker(ctx);
   }
 
   function getRankInfo(rankKey) {
@@ -1371,17 +1373,17 @@
 
     var colCount = isBatch ? 10 : 11;
     var html = '<table><thead><tr>'
-      + '<th>STT</th>'
-      + '<th>Mã ID</th>'
-      + '<th class="sticky-col">Họ và tên</th>'
-      + '<th>Đối tượng</th>'
-      + '<th>Nhóm GĐ</th>'
-      + '<th>Ca đảm nhiệm</th>'
-      + '<th>Trạng thái</th>'
-      + '<th>Bắt đầu gác</th>'
-      + '<th>Kết thúc gác</th>'
-      + '<th>Ghi chú</th>'
-      + (isBatch ? '' : '<th>Thao tác</th>')
+      + '<th scope="col">STT</th>'
+      + '<th scope="col">Mã ID</th>'
+      + '<th scope="col" class="sticky-col">Họ và tên</th>'
+      + '<th scope="col">Đối tượng</th>'
+      + '<th scope="col">Nhóm GĐ</th>'
+      + '<th scope="col">Ca đảm nhiệm</th>'
+      + '<th scope="col">Trạng thái</th>'
+      + '<th scope="col">Bắt đầu gác</th>'
+      + '<th scope="col">Kết thúc gác</th>'
+      + '<th scope="col">Ghi chú</th>'
+      + (isBatch ? '' : '<th scope="col">Thao tác</th>')
       + '</tr></thead><tbody>';
 
     function renderMemberRow(m, seqNum, tier) {
@@ -1630,9 +1632,9 @@
 
     var rgEl = document.getElementById('rank-group-slots-container');
     if (rgEl) {
-      var rgHtml = '<table class="rank-group-matrix"><thead><tr><th class="sticky-col">Đối tượng / Nhóm</th>';
+      var rgHtml = '<table class="rank-group-matrix"><thead><tr><th scope="col" class="sticky-col">Đối tượng / Nhóm</th>';
       for (var cs = 0; cs < allSlots.length; cs++) {
-        rgHtml += '<th class="col-header-' + allSlots[cs].category + '" title="Ca ' + allSlots[cs].id + ' (' + escapeHtml(allSlots[cs].label) + ')">Ca ' + allSlots[cs].id + '</th>';
+        rgHtml += '<th scope="col" class="col-header-' + allSlots[cs].category + '" title="Ca ' + allSlots[cs].id + ' (' + escapeHtml(allSlots[cs].label) + ')">Ca ' + allSlots[cs].id + '</th>';
       }
       rgHtml += '</tr></thead><tbody>';
 
@@ -1896,7 +1898,7 @@
       + '</div>'
       + '<div class="card">'
       + '  <div class="about-hero">'
-      + '    <img src="./assets/icon-192.png" alt="Lịch Gác ĐPNE03" class="about-logo">'
+      + '    <img src="./assets/icon.svg" alt="Lịch Gác ĐPNE03" width="68" height="68" loading="lazy" decoding="async" class="about-logo">'
       + '    <div>'
       + '      <h2 class="card-title">' + escapeHtml(Constants.APP_NAME) + '</h2>'
       + '      <p class="card-desc">Ứng dụng cắt gác và điều phối ca trực cho đơn vị, chạy ngoại tuyến trực tiếp trên trình duyệt.</p>'
@@ -1929,7 +1931,7 @@
       + '      <h3>Thông tin và mã nguồn</h3>'
       + '      <p><strong>Đơn vị / Tác giả:</strong> ' + escapeHtml(Constants.APP_AUTHOR) + '</p>'
       + '      <p><strong>Lưu trữ an toàn:</strong> Đồng bộ kép <code>LocalStorage</code> + <code>IndexedDB</code>.</p>'
-      + '      <p><strong>Kho lưu trữ:</strong> <a href="' + escapeHtml(Constants.APP_REPO_URL) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(Constants.APP_REPO_URL) + '</a></p>'
+      + '      <p><strong>Kho lưu trữ:</strong> <a href="' + escapeHtml(Constants.APP_REPO_URL) + '" target="_blank" rel="noopener noreferrer">Mã nguồn Lịch Gác trên GitHub (DPNK186/PhanCongCongViec)</a></p>'
       + '    </div>'
       + '  </div>'
       + '</div>'
@@ -1943,7 +1945,7 @@
       + '  <div class="about-grid">'
       + '    <div class="about-stat-box related-app-box">'
       + '      <div class="related-app-head">'
-      + '        <img src="./assets/app-fuel-tracker.png" alt="Fuel Tracker ĐPNE03" class="related-app-icon">'
+      + '        <img src="./assets/app-fuel-tracker.png" alt="Fuel Tracker ĐPNE03" width="44" height="44" loading="lazy" decoding="async" class="related-app-icon">'
       + '        <div>'
       + '          <h3 style="margin:0">Fuel Tracker ĐPNE03</h3>'
       + '          <p style="margin:3px 0 0">Theo dõi chi phí, quãng đường và mức tiêu thụ nhiên liệu phương tiện cá nhân.</p>'
@@ -1955,7 +1957,7 @@
       + '    </div>'
       + '    <div class="about-stat-box related-app-box">'
       + '      <div class="related-app-head">'
-      + '        <img src="./assets/app-kqht-e103.png" alt="KQHT E103" class="related-app-icon">'
+      + '        <img src="./assets/app-kqht-e103.png" alt="KQHT E103" width="44" height="44" loading="lazy" decoding="async" class="related-app-icon">'
       + '        <div>'
       + '          <h3 style="margin:0">KQHT E103</h3>'
       + '          <p style="margin:3px 0 0">Tra cứu và tổng hợp kết quả học tập, huấn luyện đơn vị E103.</p>'
@@ -1969,34 +1971,77 @@
       + '</div>';
   }
 
+  function renderTab(tabId, ctx, stats) {
+    if (tabId === 'schedule') {
+      renderScheduleMatrix(ctx, stats);
+    } else if (tabId === 'fairness') {
+      var summaryStats = stats;
+      if (ctx.state && ctx.state.settings && ctx.state.settings.summaryUntilToday) {
+        var nowSum = new Date();
+        var todayIsoSum = State.formatDateISO(nowSum.getFullYear(), nowSum.getMonth() + 1, nowSum.getDate());
+        summaryStats = Scheduler.computeFairnessStats({
+          state: ctx.state,
+          year: ctx.state.currentYear,
+          month: ctx.state.currentMonth,
+          untilDateISO: todayIsoSum
+        });
+      }
+      renderMemberSummaryCard(ctx, summaryStats);
+      renderSlotComparison(ctx, summaryStats);
+      renderFairnessTable(ctx, summaryStats);
+    } else if (tabId === 'tasks') {
+      renderTasksPanel(ctx);
+    } else if (tabId === 'personnel') {
+      renderPersonnelPanel(ctx, stats);
+      renderAbsencesPanel(ctx);
+      renderSettingsPanel(ctx);
+    } else if (tabId === 'about') {
+      renderAboutPanel(ctx, stats);
+    }
+    dirtyTabs[tabId] = false;
+  }
+
   function renderAll(ctx) {
+    dirtyTabs.schedule = true;
+    dirtyTabs.fairness = true;
+    dirtyTabs.tasks = true;
+    dirtyTabs.personnel = true;
+    dirtyTabs.about = true;
+
     var stats = Scheduler.computeFairnessStats({
       state: ctx.state,
       year: ctx.state.currentYear,
       month: ctx.state.currentMonth
     });
-    var summaryStats = stats;
-    if (ctx.state && ctx.state.settings && ctx.state.settings.summaryUntilToday) {
-      var nowSum = new Date();
-      var todayIsoSum = State.formatDateISO(nowSum.getFullYear(), nowSum.getMonth() + 1, nowSum.getDate());
-      summaryStats = Scheduler.computeFairnessStats({
-        state: ctx.state,
-        year: ctx.state.currentYear,
-        month: ctx.state.currentMonth,
-        untilDateISO: todayIsoSum
-      });
-    }
+    lastRenderedStats = stats;
+
     renderHeaderControls(ctx);
-    renderKpis(ctx, stats);
-    renderScheduleMatrix(ctx, stats);
-    renderMemberSummaryCard(ctx, summaryStats);
-    renderSlotComparison(ctx, summaryStats);
-    renderFairnessTable(ctx, summaryStats);
-    renderTasksPanel(ctx);
-    renderPersonnelPanel(ctx, stats);
-    renderAbsencesPanel(ctx);
-    renderSettingsPanel(ctx);
-    renderAboutPanel(ctx, stats);
+    var activeTab = (ctx.uiState && ctx.uiState.activeTab) || 'schedule';
+    if (activeTab === 'schedule' || activeTab === 'fairness') {
+      renderKpis(ctx, stats);
+    } else {
+      var kpiEl = document.getElementById('kpi-strip');
+      if (kpiEl) kpiEl.classList.add('hidden');
+    }
+    renderTab(activeTab, ctx, stats);
+    return stats;
+  }
+
+  function renderTabIfDirty(ctx, tabId) {
+    var targetTab = tabId || ((ctx.uiState && ctx.uiState.activeTab) || 'schedule');
+    if (!dirtyTabs[targetTab]) {
+      return lastRenderedStats;
+    }
+    var stats = lastRenderedStats || Scheduler.computeFairnessStats({
+      state: ctx.state,
+      year: ctx.state.currentYear,
+      month: ctx.state.currentMonth
+    });
+    lastRenderedStats = stats;
+    if (targetTab === 'schedule' || targetTab === 'fairness') {
+      renderKpis(ctx, stats);
+    }
+    renderTab(targetTab, ctx, stats);
     return stats;
   }
 
@@ -2097,7 +2142,7 @@
 
     // SECTION 1: GỢI Ý ỨNG VIÊN ĐỦ ĐIỀU KIỆN
     html += '<div class="modal-section">';
-    html += '<h4>1. Gợi ý đủ điều kiện (' + rec.eligible.length + ' người)</h4>';
+    html += '<h3>1. Gợi ý đủ điều kiện (' + rec.eligible.length + ' người)</h3>';
     if (rec.eligible.length === 0) {
       html += '<div class="alert-box alert-danger">Không có quân nhân nào đáp ứng toàn bộ ràng buộc cứng cho ca này. Bạn có thể chọn ở danh sách bên dưới nếu thật sự cần thiết.</div>';
     } else {
@@ -2169,7 +2214,7 @@
     // SECTION 2: KHÔNG ĐỦ ĐIỀU KIỆN (CÓ ĐẢM NHIỆM CA NÀY NHƯNG ĐANG VƯỚNG ĐIỀU KIỆN)
     if (rec.ineligible.length > 0) {
       html += '<div class="modal-section">'
-        + '<h4>2. Không đủ điều kiện (' + rec.ineligible.length + ' người)</h4>'
+        + '<h3>2. Không đủ điều kiện (' + rec.ineligible.length + ' người)</h3>'
         + '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
         + '<th>Tên</th>'
         + '<th>Nhóm</th>'
@@ -2210,7 +2255,7 @@
     var notAssignedList = rec.notAssigned || [];
     if (notAssignedList.length > 0) {
       html += '<div class="modal-section">'
-        + '<h4 style="color:var(--text-muted)">3. Không đảm nhiệm (' + notAssignedList.length + ' người)</h4>'
+        + '<h3 style="color:var(--text-muted)">3. Không đảm nhiệm (' + notAssignedList.length + ' người)</h3>'
         + '<div class="candidate-table-wrap"><table class="candidate-table"><thead><tr>'
         + '<th>Tên</th>'
         + '<th>Nhóm</th>'
@@ -2630,7 +2675,7 @@
       html += '<p class="card-desc">Chưa trực khung giờ này trong kỳ đang xem.</p>';
     } else {
       if (pastDates.length > 0) {
-        html += '<div class="modal-section"><h4>Ngày đã trực (' + pastDates.length + ')</h4>'
+        html += '<div class="modal-section"><h3>Ngày đã trực (' + pastDates.length + ')</h3>'
           + '<div class="badge-row">';
         for (var i = 0; i < pastDates.length; i++) {
           html += '<span class="badge badge-ok">' + escapeHtml(pastDates[i]) + '</span>';
@@ -2638,7 +2683,7 @@
         html += '</div></div>';
       }
       if (futureDates.length > 0) {
-        html += '<div class="modal-section"><h4>Ngày sẽ trực · Dự kiến (' + futureDates.length + ')</h4>'
+        html += '<div class="modal-section"><h3>Ngày sẽ trực · Dự kiến (' + futureDates.length + ')</h3>'
           + '<div class="badge-row">';
         for (var j = 0; j < futureDates.length; j++) {
           html += '<span class="badge badge-even">' + escapeHtml(futureDates[j]) + '</span>';
@@ -2663,13 +2708,13 @@
     var html = '<div class="alert-box alert-warn">' + escapeHtml(reasonText) + '</div>'
       + '<div class="sync-conflict-grid">'
       + '  <div class="sync-conflict-box">'
-      + '    <h4>Bản trên máy này</h4>'
+      + '    <h3>Bản trên máy này</h3>'
       + '    <p><strong>Cập nhật:</strong> ' + escapeHtml(formatDateTimeVN(local.updatedAt)) + '</p>'
       + '    <p><strong>Số tháng có lịch:</strong> ' + escapeHtml(localMeta.monthsCount !== undefined ? localMeta.monthsCount : '-') + '</p>'
       + '    <p><strong>Quân số:</strong> ' + escapeHtml(localMeta.personnelCount !== undefined ? localMeta.personnelCount : '-') + ' người</p>'
       + '  </div>'
       + '  <div class="sync-conflict-box">'
-      + '    <h4>Bản mã hóa trên Drive</h4>'
+      + '    <h3>Bản mã hóa trên Drive</h3>'
       + '    <p><strong>Cập nhật:</strong> ' + escapeHtml(formatDateTimeVN(cloud.updatedAt)) + '</p>'
       + '    <p><strong>Số tháng có lịch:</strong> ' + escapeHtml(cloudMeta.monthsCount !== undefined ? cloudMeta.monthsCount : '-') + '</p>'
       + '    <p><strong>Quân số:</strong> ' + escapeHtml(cloudMeta.personnelCount !== undefined ? cloudMeta.personnelCount : '-') + ' người</p>'
@@ -3023,12 +3068,12 @@
     } else {
       html += '<div class="table-scroll-wrap"><table>'
         + '<thead><tr>'
-        + '<th class="sticky-col">Quân nhân</th>'
-        + '<th>ĐT</th>'
-        + '<th>Tổng lượt</th>'
-        + '<th>Chi tiết công việc</th>'
-        + '<th>Gần nhất</th>'
-        + '<th>Trạng thái</th>'
+        + '<th scope="col" class="sticky-col">Quân nhân</th>'
+        + '<th scope="col">ĐT</th>'
+        + '<th scope="col">Tổng lượt</th>'
+        + '<th scope="col">Chi tiết công việc</th>'
+        + '<th scope="col">Gần nhất</th>'
+        + '<th scope="col">Trạng thái</th>'
         + '</tr></thead><tbody>';
 
       for (var s = 0; s < sections.length; s++) {
@@ -3427,6 +3472,7 @@
     clearFormErrors: clearFormErrors,
     collectMonthWarnings: collectMonthWarnings,
     renderAll: renderAll,
+    renderTabIfDirty: renderTabIfDirty,
     openCellModal: openCellModal,
     openWarningsModal: openWarningsModal,
     openDailyScheduleModal: openDailyScheduleModal,

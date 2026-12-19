@@ -6,7 +6,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'lich-gac-dpne03-v2.1.1';
+var CACHE_NAME = 'lich-gac-dpne03-v2.2.0';
 var PRECACHE_URLS = [
   './',
   './index.html',
@@ -40,11 +40,11 @@ self.addEventListener('install', function (event) {
     caches.open(CACHE_NAME).then(function (cache) {
       return Promise.all(
         PRECACHE_URLS.map(function (url) {
-          return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
+          return fetch(url).then(function (res) {
             if (res && res.ok) return cache.put(url, res);
-            return cache.add(url);
+            return null;
           }).catch(function () {
-            return cache.add(url);
+            return null;
           });
         })
       );
@@ -87,23 +87,54 @@ self.addEventListener('fetch', function (event) {
   }
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(req, { cache: 'no-cache' }).then(function (networkRes) {
-      if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
-        var resClone = networkRes.clone();
-        caches.open(CACHE_NAME).then(function (cache) {
-          cache.put(req, resClone);
-        });
-      }
-      return networkRes;
-    }).catch(function () {
-      return caches.match(req).then(function (cached) {
-        if (cached) return cached;
-        if (req.mode === 'navigate') {
-          return caches.match('./index.html');
+  var isHtmlNav = req.mode === 'navigate'
+    || url.pathname.endsWith('/')
+    || url.pathname.endsWith('/index.html');
+  var isSwScript = url.pathname.endsWith('/sw.js');
+
+  if (isHtmlNav || isSwScript) {
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' }).then(function (networkRes) {
+        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic' && !isSwScript) {
+          var resClone = networkRes.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(req, resClone);
+          });
         }
+        return networkRes;
+      }).catch(function () {
+        return caches.match(req).then(function (cached) {
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+          return undefined;
+        });
+      })
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for versioned static assets (.css, .js, .png, .svg, .json, .ico)
+  event.respondWith(
+    caches.match(req).then(function (cached) {
+      var networkFetch = fetch(req).then(function (networkRes) {
+        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
+          var resClone = networkRes.clone();
+          caches.open(CACHE_NAME).then(function (cache) {
+            cache.put(req, resClone);
+          });
+        }
+        return networkRes;
+      }).catch(function () {
         return undefined;
       });
+
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      return networkFetch;
     })
   );
 });

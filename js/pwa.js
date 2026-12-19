@@ -20,6 +20,7 @@
   var deferredPrompt = null;
   var updateTimerId = null;
   var reloading = false;
+  var hadController = false;
 
   function isStandalone() {
     if (typeof window === 'undefined') return false;
@@ -64,6 +65,7 @@
 
   function activateWaitingAndReload(worker) {
     if (reloading) return;
+    hadController = true;
     if (worker) {
       try {
         worker.postMessage({ type: 'SKIP_WAITING' });
@@ -146,7 +148,7 @@
 
     banner.innerHTML = ''
       + '<div class="pwa-install-card">'
-      + '  <img src="./assets/icon-192.png" alt="Lịch Gác" class="pwa-install-icon">'
+      + '  <img src="./assets/icon.svg" alt="Lịch Gác" width="36" height="36" decoding="async" class="pwa-install-icon">'
       + '  <div class="pwa-install-copy">' + textHtml + '</div>'
       + '  <div class="pwa-install-actions">'
       + actionBtnHtml
@@ -183,7 +185,13 @@
       return;
     }
 
+    hadController = Boolean(navigator.serviceWorker.controller);
+
     navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (!reloading) {
         reloading = true;
         window.location.reload();
@@ -261,9 +269,24 @@
     };
   }
 
+  function scheduleServiceWorkerRegistration() {
+    function run() {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(registerServiceWorker, { timeout: 1500 });
+      } else {
+        setTimeout(registerServiceWorker, 800);
+      }
+    }
+    if (typeof document !== 'undefined' && document.readyState === 'complete') {
+      run();
+    } else {
+      window.addEventListener('load', run, { once: true });
+    }
+  }
+
   function init() {
     if (typeof window === 'undefined') return;
-    registerServiceWorker();
+    scheduleServiceWorkerRegistration();
 
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
